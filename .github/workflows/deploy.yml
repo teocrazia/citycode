@@ -12,7 +12,10 @@ name: Build & Deploy (FTP)
 #   VITE_SUPABASE_ANON_KEY  sb_publishable_...  (chiave pubblica, ok nel bundle)
 #   VITE_VAPID_PUBLIC       chiave pubblica VAPID per le notifiche push (generane una
 #                           coppia con `npx web-push generate-vapid-keys`)
-# E queste VARIABLE (Settings → Variables → Actions), opzionali:
+# E queste VARIABLE (Settings → Variables → Actions):
+#   DEPLOY_ENABLED          metti "true" quando hai configurato i secret qui sopra:
+#                           finché non c'è, la workflow non parte (evita run falliti
+#                           sui fork appena creati)
 #   FTP_SERVER_DIR          cartella sul server. L'app va in /app, quindi tipicamente
 #                           /public_html/app/  (o /htdocs/app/). Default: ./
 #   GOATCOUNTER             codice sito GoatCounter (analytics senza cookie), se lo usi
@@ -24,6 +27,7 @@ on:
 
 jobs:
   deploy:
+    if: vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
