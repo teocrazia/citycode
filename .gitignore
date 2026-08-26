@@ -1,0 +1,36 @@
+# dependencies
+node_modules/
+
+# build
+dist/
+dist-ssr/
+*.local
+
+# env
+.env
+.env.local
+.env.*.local
+
+# editor / os
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+
+# logs
+*.log
+npm-debug.log*
+
+# python (script di parsing)
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# typescript build info
+*.tsbuildinfo
+
+# Supabase CLI temp
+supabase/.temp/
+
+

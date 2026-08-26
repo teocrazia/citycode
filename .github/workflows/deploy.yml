@@ -1,0 +1,62 @@
+name: Build & Deploy (FTP)
+
+# Builda l'app e la carica via FTP sull'hosting a ogni push su main.
+# Funziona con qualunque hosting che espone FTP/FTPS (Aruba, Register, SiteGround…);
+# se il tuo hosting preferisce altro (rsync, Pages, Netlify), sostituisci l'ultimo step.
+#
+# Richiede questi SECRET nel repo (Settings → Secrets and variables → Actions):
+#   FTP_SERVER              es. ftp.tuodominio.it
+#   FTP_USERNAME            utente FTP
+#   FTP_PASSWORD            password FTP
+#   VITE_SUPABASE_URL       https://<PROJECT_REF>.supabase.co  (il TUO progetto Supabase)
+#   VITE_SUPABASE_ANON_KEY  sb_publishable_...  (chiave pubblica, ok nel bundle)
+#   VITE_VAPID_PUBLIC       chiave pubblica VAPID per le notifiche push (generane una
+#                           coppia con `npx web-push generate-vapid-keys`)
+# E queste VARIABLE (Settings → Variables → Actions), opzionali:
+#   FTP_SERVER_DIR          cartella sul server. L'app va in /app, quindi tipicamente
+#                           /public_html/app/  (o /htdocs/app/). Default: ./
+#   GOATCOUNTER             codice sito GoatCounter (analytics senza cookie), se lo usi
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          # Chiave pubblica VAPID (notifiche push): pubblica per definizione, finisce nel bundle.
+          VITE_VAPID_PUBLIC: ${{ secrets.VITE_VAPID_PUBLIC }}
+          # Codice sito GoatCounter (analytics, no cookie). Non è un segreto.
+          VITE_GOATCOUNTER: ${{ vars.GOATCOUNTER }}
+
+      - name: Deploy via FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          # FTP cifrato (FTPS esplicito) sulla porta 21
+          protocol: ftps
+          port: 21
+          local-dir: ./dist/
+          # IMPORTANTE: deve puntare alla SOLA cartella dell'app (vedi `base` in
+          # vite.config.ts), idealmente con un account FTP ingabbiato sul sito.
+          # Il deploy SINCRONIZZA: cancella i file remoti non presenti in dist/
+          # DENTRO questa cartella. Non puntarla mai alla root multi-dominio!
+          server-dir: ${{ vars.FTP_SERVER_DIR || './' }}

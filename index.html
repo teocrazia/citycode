@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- Dichiara che il tema scuro è gestito DALLA PAGINA: disattiva il "force dark"
+         algoritmico dei browser Android (che altrimenti si somma e sporca i colori). -->
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#4867a8" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#12182a" />
+    <!-- ⬇️ PERSONALIZZA: nome, descrizione e URL della TUA città (vedi docs/ADATTARE.md) -->
+    <title>Esempiopoli.city</title>
+    <meta
+      name="description"
+      content="L'app gratuita per i cittadini di Esempiopoli: calendario rifiuti, segnalazioni, eventi, farmacie di turno, traffico, guida della città e molto altro. Senza pubblicità."
+    />
+    <!-- Anteprima condivisioni (WhatsApp/Facebook/Telegram) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Esempiopoli.city" />
+    <meta property="og:title" content="Esempiopoli.city — la tua città, in un'app" />
+    <meta
+      property="og:description"
+      content="Rifiuti, segnalazioni, eventi, farmacie di turno, traffico e guida della città. Gratis e senza pubblicità."
+    />
+    <meta property="og:url" content="https://www.example.com/app/" />
+    <meta property="og:image" content="https://www.example.com/app/pwa-512x512.png" />
+    <meta property="og:locale" content="it_IT" />
+    <meta name="twitter:card" content="summary" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
