@@ -16,10 +16,14 @@ npm run dev
 
 1. Crea un progetto su supabase.com e annota **Project URL** e **publishable (anon) key**
    (Settings → API): vanno in `.env.local` e nei secret della CI.
-2. **Migration**: esegui i file di `supabase/migrations/` **in ordine** nell'SQL Editor (o con la
-   CLI: `npx supabase link` + `npx supabase db push`). Creano tabelle, RLS, trigger e bucket.
-   Nei file `0004` e `0007` sostituisci i placeholder `<PROJECT_REF>` e `<PUBLISHABLE_KEY>` con i
-   tuoi valori.
+2. **Schema del database** — due strade equivalenti, scegline una:
+   - **A (consigliata)**: esegui nell'SQL Editor `supabase/schema.sql` (tutto lo schema in un
+     colpo solo) e poi `supabase/storage.sql` (bucket e policy Storage). Prima sostituisci i
+     placeholder `<PROJECT_REF>`, `<PUBLISHABLE_KEY>` e `<MOD_SECRET>` indicati in testa al file.
+   - **B**: esegui i file di `supabase/migrations/` **in ordine** (o con la CLI:
+     `npx supabase link` + `npx supabase db push`) — è la storia reale del progetto, stesso
+     risultato. Anche qui, nei file `0004` e `0007` sostituisci `<PROJECT_REF>` e
+     `<PUBLISHABLE_KEY>`.
 3. **Auth**: abilita il provider Google (Authentication → Providers) con un OAuth client ID tuo.
 4. **Edge Functions**: deploya quelle che ti servono, una alla volta:
    `npx supabase functions deploy <nome> --no-verify-jwt`. Parti dal minimo (es.

@@ -51,9 +51,9 @@ cp .env.example .env.local   # e compila URL + anon key del tuo progetto Supabas
 npm run dev
 ```
 
-Per il backend: crea un progetto [Supabase](https://supabase.com), esegui le migration di
-`supabase/migrations/` in ordine, deploya le Edge Functions che ti servono e schedula i cron di
-`supabase/cron/`. Guida completa in **[docs/SETUP.md](docs/SETUP.md)**.
+Per il backend: crea un progetto [Supabase](https://supabase.com), esegui `supabase/schema.sql`
++ `supabase/storage.sql` (oppure le migration in ordine), deploya le Edge Functions che ti
+servono e schedula i cron di `supabase/cron/`. Guida completa in **[docs/SETUP.md](docs/SETUP.md)**.
 
 ## Adattare alla tua città
 
