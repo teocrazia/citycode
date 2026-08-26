@@ -58,7 +58,8 @@ quelli delle sezioni che attivi**:
 | Telegram | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_CHAT_ID` | moderazione (passo 3) |
 | Push | `VAPID_PUBLIC`, `VAPID_PRIVATE`, `VAPID_SUBJECT` | genera la coppia con `npx web-push generate-vapid-keys`; subject = `mailto:tua@email` |
 | Traffico | `TOMTOM_KEY`, `TRAFFICO_BOT_TOKEN`, `TRAFFICO_SECRET`, `TOMTOM_QUOTA_MESE_INCIDENTI`, `TOMTOM_QUOTA_MESE_FLOW`, `TOMTOM_QUOTA_GIORNO` | chiave su developer.tomtom.com; occhio alle quote **mensili** del free tier |
-| News/Eventi | `GEMINI_API_KEY` (o `GEMINI_API_KEYS`), `EVENTI_COMUNI`, `EVENTBRITE_URL`, `MAKE_WEBHOOK_URL`, `IFTTT_KEY` | Gemini per il dedup; Make/IFTTT solo se pubblichi su Facebook |
+| News/Eventi | `GEMINI_API_KEY` (o `GEMINI_API_KEYS`), `EVENTI_COMUNI`, `EVENTBRITE_URL` | Gemini per il dedup automatico dei doppioni |
+| Pubblicazione social (OPZIONALE) | `MAKE_WEBHOOK_URL`, `IFTTT_KEY` | **l'app funziona al 100% senza**: servono solo se vuoi che il bot pubblichi anche su una pagina Facebook (avvisi traffico, promemoria eventi, rassegne). Senza, i pulsanti "Posta su Facebook" non fanno nulla (il codice controlla il secret prima di chiamare il webhook). Le tre function che esistono SOLO per questo (`eventi-domani-fb`, `eventi-rassegna`, `news-rassegna`) puoi proprio non deployarle |
 | Ristoranti | `GOOGLE_PLACES_KEY` | Places API (New) |
 | Farmacie | `FARMACIE_COMUNI`, `FARMACIE_GIORNI` | dipende dalla fonte della tua provincia |
 | Mobilità | `OPENCHARGEMAP_KEY`, `EVWAY_API_KEY`, `EVWAY_APIKEY_HEADER`, `CARBURANTI_RAGGIO_KM` | tutte opzionali |
