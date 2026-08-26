@@ -24,6 +24,12 @@ città, puoi farlo tu per la tua.**
   tutto compila e gira, ma ogni file di dati è marcato `DATI D'ESEMPIO` e va riempito con i dati
   della tua città.
 
+Così appare l'app appena clonata, con i dati d'esempio di Esempiopoli:
+
+| Home | Guida turistica |
+|:---:|:---:|
+| <img src="docs/img/home.png" alt="Home di Esempiopoli.city" width="380"> | <img src="docs/img/guida.png" alt="Guida turistica con i POI d'esempio" width="380"> |
+
 ## Cosa c'è dentro
 
 | Area | Sezioni |

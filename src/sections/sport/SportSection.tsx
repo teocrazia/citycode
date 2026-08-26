@@ -8,6 +8,8 @@ import { IMPIANTI, SOCIETA, SPORT_EMOJI, getSocietaProposte, getImpiantiProposti
 import type { Societa, Impianto } from "./data";
 
 const SUPA = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+// ⬇️ PERSONALIZZA: questo blocco segue la "squadra di punta" della città (nell'app originale,
+// il basket di Serie A2 via scoreboard LNP). Adatta lega/link alla tua squadra, o rimuovilo.
 const LNP_A2 = "https://www.legapallacanestro.com/serie-a2";
 const LNP_LIVE = "https://lnppass.legapallacanestro.com/seriea2";
 const CENTRO: L.LatLngTuple = [45.0, 9.0];
