@@ -149,11 +149,15 @@ const UA = "Mozilla/5.0 (compatible; EsempiopoliCity/1.0)";
 // ⚠️ PLACEHOLDER: sostituisci con i feed reali della tua città, stesso formato.
 // Su Vigevano.city: un portale turistico/eventi locale con feed RSS di sola categoria eventi
 // (soloEventi: true) + il feed WordPress generale del sito del Comune (soloEventi: false).
+// `schedaEventi`: regex degli URL che sono SCHEDE EVENTO del sito comunale (template Bootstrap
+// Italia, lo standard dei siti dei comuni italiani): per quei link la data si estrae dal markup
+// strutturato della pagina con parseSchedaComune(), MAI dedotta da Gemini. Vedi il commento del
+// parser: nell'app originale Gemini ha inventato date di eventi reali, e la gente ci va davvero.
 const RSS_FEEDS = [
-  { fonte: "Portale eventi locale", url: "https://example.com/eventi/feed/", soloEventi: true },
+  { fonte: "Portale eventi locale", url: "https://example.com/eventi/feed/", soloEventi: true, schedaEventi: null as RegExp | null },
   // NB: se una fonte è già coperta dall'API eventi E015 qui sopra, NON metterla anche come RSS:
   // creerebbe doppioni (URL diversi, stesso evento).
-  { fonte: "Comune di Esempiopoli", url: "https://comune.esempiopoli.example/feed/", soloEventi: false },
+  { fonte: "Comune di Esempiopoli", url: "https://comune.esempiopoli.example/feed/", soloEventi: false, schedaEventi: /comune\.esempiopoli\.example\/eventi\// as RegExp | null },
 ];
 
 interface AiEvento {
@@ -218,6 +222,76 @@ async function estraiEvento(titolo: string, testo: string, oggiIso: string): Pro
   return null;
 }
 
+// ---- Schede evento del sito comunale (Bootstrap Italia): data STRUTTURATA, mai dedotta -------
+// Nell'app originale Gemini ha "dedotto" per due volte date inesistenti da schede il cui excerpt
+// RSS non conteneva la data: la gente si presenta davvero agli eventi, quindi la regola è dura.
+// Le schede evento dei siti comunali su template Bootstrap Italia (lo standard dei comuni
+// italiani) hanno la data solo nel markup visibile (#date-e-orari): niente <time>, niente JSON-LD
+// Event. ⚠️ La classe `point-month` è usata DUE volte nello stesso blocco (anno E mese): mai
+// selezionare per classe, sempre per contenuto.
+const MESI_NUM: Record<string, string> = {
+  gen: "01", feb: "02", mar: "03", apr: "04", mag: "05", giu: "06",
+  lug: "07", ago: "08", set: "09", ott: "10", nov: "11", dic: "12",
+};
+
+/** Offset di Europe/Rome per una certa data ("+01:00"/"+02:00"). */
+function offsetRoma(anno: number, mese: number, giorno: number): string {
+  const dt = new Date(Date.UTC(anno, mese - 1, giorno, 12));
+  const tz = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Rome", timeZoneName: "longOffset" })
+    .formatToParts(dt).find((p) => p.type === "timeZoneName")?.value ?? "";
+  return tz.match(/([+-]\d{2}:\d{2})/)?.[1] ?? "+01:00";
+}
+
+/** Estrae inizio/fine dai blocchi data di una scheda evento Bootstrap Italia.
+ * Ogni `.point-list` ha un aside con tre div (anno, giorno, mese abbreviato — riconosciuti per
+ * CONTENUTO: 4 cifre / 1-2 cifre / testo alfabetico) e un `card-title` "16:00 - Inizio evento" /
+ * "18:00 - Fine evento". Ritorna null se la data non è estraibile: in quel caso l'evento NON si
+ * pubblica (meglio un buco in calendario che un appuntamento inventato). */
+function parseSchedaComune(html: string): { inizio: string; fine: string | null } | null {
+  type Blocco = { iso: string; ora: string; tipo: "inizio" | "fine" | null };
+  const blocchi: Blocco[] = [];
+  const re = /point-list-aside[\s\S]{0,800}?point-list-content[\s\S]{0,400}?card-title[^>]*>([^<]+)</g;
+  for (const m of html.matchAll(re)) {
+    const aside = m[0].slice(0, m[0].indexOf("point-list-content"));
+    const testi = aside.replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean);
+    const anno = testi.find((t) => /^\d{4}$/.test(t));
+    const giorno = testi.find((t) => /^\d{1,2}$/.test(t));
+    const mese = testi.find((t) => /^[A-Za-zÀ-ù]{3,}$/.test(t));
+    const mm = mese ? MESI_NUM[mese.slice(0, 3).toLowerCase()] : undefined;
+    if (!anno || !giorno || !mm) continue;
+    const titolo = m[1];
+    const ora = titolo.match(/(\d{1,2}):(\d{2})/);
+    const tipo = /inizio/i.test(titolo) ? "inizio" as const : /fine/i.test(titolo) ? "fine" as const : null;
+    const hhmm = ora ? `${ora[1].padStart(2, "0")}:${ora[2]}` : "00:00";
+    blocchi.push({ iso: `${anno}-${mm}-${giorno.padStart(2, "0")}`, ora: hhmm, tipo });
+  }
+  const ini = blocchi.find((b) => b.tipo === "inizio") ?? blocchi[0];
+  if (!ini) return null;
+  const fin = [...blocchi].reverse().find((b) => b.tipo === "fine") ?? null;
+  const conOffset = (b: Blocco) => {
+    const [y, mo, d] = b.iso.split("-").map(Number);
+    return `${b.iso}T${b.ora}:00${offsetRoma(y, mo, d)}`;
+  };
+  return { inizio: conOffset(ini), fine: fin ? conOffset(fin) : null };
+}
+
+// Coerenza giorno della settimana: se il testo cita UN SOLO giorno ("domenica 15 novembre",
+// "una domenica al mese") e la data estratta cade in un giorno diverso, l'estrazione è sbagliata
+// → scarta. Con più giorni citati (orari di apertura ecc.) il controllo non si applica.
+const GIORNI_SETTIMANA = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"];
+function giornoIncoerente(testo: string, isoInizio: string | null): boolean {
+  if (!isoInizio) return false;
+  const d = new Date(isoInizio);
+  if (isNaN(d.getTime())) return false;
+  const t = testo.toLowerCase().replace(/lunedi/g, "lunedì").replace(/martedi/g, "martedì")
+    .replace(/mercoledi/g, "mercoledì").replace(/giovedi/g, "giovedì").replace(/venerdi/g, "venerdì");
+  const citati = GIORNI_SETTIMANA.filter((g) => t.includes(g));
+  if (citati.length !== 1) return false;
+  const reale = new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", weekday: "long" })
+    .format(d).toLowerCase();
+  return reale !== citati[0];
+}
+
 Deno.serve(async (req) => {
   if (req.headers.get("x-mod-secret") !== SECRET) return new Response("forbidden", { status: 401 });
   const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
@@ -245,16 +319,47 @@ Deno.serve(async (req) => {
   // Dedup anche vs i veloci appena inseriti. Se il runtime viene tagliato qui, i veloci restano.
   const lenti: EventoGrezzo[] = [];
   let aiUsate = 0;
+  let scartati = 0;
   for (const feed of RSS_FEEDS) {
     let items;
     try { items = parseRssItems(await get(feed.url)); }
     catch (e) { console.error("RSS", feed.fonte, e); continue; }
     for (const it of items) {
       if (aiUsate >= MAX_RSS_AI) break;
+
+      // Scheda evento del sito comunale: la data viene SOLO dal markup strutturato della pagina.
+      // Se non si estrae, l'evento non si pubblica (niente fallback su deduzioni o date odierne).
+      if (feed.schedaEventi?.test(it.link)) {
+        let strut: { inizio: string; fine: string | null } | null = null;
+        try { strut = parseSchedaComune(await get(it.link)); }
+        catch (e) { console.error("scheda evento", it.link, e); }
+        if (!strut) {
+          scartati++;
+          console.error("SCARTATO (data non estraibile dalla scheda):", it.link);
+          continue;
+        }
+        // Gemini solo per titolo pulito/descrizione/luogo: la data strutturata vince comunque.
+        aiUsate++;
+        const ai = await estraiEvento(it.title, it.description, oggiIso);
+        lenti.push({
+          titolo: (ai?.titolo ?? it.title).slice(0, 200),
+          descrizione: ai?.descrizione ?? null,
+          luogo: ai?.luogo ?? COMUNI[0],
+          inizio: strut.inizio, fine: strut.fine,
+          fonte: feed.fonte, url: it.link, imageUrl: it.image,
+        });
+        continue;
+      }
+
       aiUsate++;
       const ai = await estraiEvento(it.title, it.description, oggiIso);
       if (!ai) continue;
       if (!feed.soloEventi && !ai.eEvento) continue; // feed generale: tieni solo gli eventi
+      if (giornoIncoerente(`${it.title} ${it.description}`, ai.inizio)) {
+        scartati++;
+        console.error("SCARTATO (giorno settimana incoerente col testo):", it.link, ai.inizio);
+        continue;
+      }
       lenti.push({
         titolo: ai.titolo.slice(0, 200), descrizione: ai.descrizione, luogo: ai.luogo,
         inizio: ai.inizio, fine: ai.fine, fonte: feed.fonte, url: it.link, imageUrl: it.image,
@@ -265,5 +370,5 @@ Deno.serve(async (req) => {
   try { nLenti = await salvaEventi(supabase, lenti, ieri); }
   catch (e) { console.error("salva lenti", e); }
 
-  return Response.json({ ok: true, veloci: nVeloci, lenti: nLenti });
+  return Response.json({ ok: true, veloci: nVeloci, lenti: nLenti, scartati });
 });
