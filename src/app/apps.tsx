@@ -24,6 +24,7 @@ export const APPS: AppTile[] = [
   { label: "Segnala", short: "Segnala", icon: "📍", to: "/segnalazioni", color: "#4867a8", en: { label: "Report an issue", short: "Report" } },
   { label: "Animali", short: "Animali", icon: "🐾", to: "/animali", color: "#c46a00", en: { label: "Animals", short: "Animals" } },
   { label: "News", short: "News", icon: "📰", to: "/news", color: "#5b4bb5", en: { label: "News", short: "News" } },
+  { label: "Comunicati stampa", short: "Comunicati", icon: "🗞️", to: "/comunicati", color: "#3d5a80", en: { label: "Press releases", short: "Press" } },
   { label: "Eventi", short: "Eventi", icon: "🎉", to: "/eventi", color: "#c2185b", en: { label: "Events", short: "Events" } },
   { label: "Guida turistica", short: "Guida", icon: "🧭", to: "/guida", color: "#0e7c7b", en: { label: "City guide", short: "Guide" } },
   { label: "Storia", short: "Storia", icon: "🏰", to: "/storia", color: "#8a6240", en: { label: "History", short: "History" } },

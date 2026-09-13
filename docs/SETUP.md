@@ -45,6 +45,22 @@ Ogni contenuto proposto dai cittadini arriva su un bot Telegram con bottoni Appr
    `secret_token` (diventa il controllo dell'header `x-telegram-bot-api-secret-token`).
 4. Facoltativi: un secondo bot per il traffico (`TRAFFICO_BOT_TOKEN`) e uno per la storia
    (`STORIA_BOT_TOKEN`).
+5. Manda `/menu` al bot. Oltre alla moderazione trovi:
+   - **`/utenti`** — cerca un account per email o nome, elenca gli ultimi iscritti e i sospesi.
+     Su ogni scheda: 🚫 Sospendi, 🚫 Sospendi e nascondi contenuti, ✅ Riattiva. Un account sospeso
+     non può più inviare nulla né caricare foto (lo blocca il database, migration `0076`) e
+     nell'app vede la schermata di sospensione;
+   - **`/comunicati`** — i comunicati stampa in attesa (Pubblica/Rifiuta) e gli ultimi pubblicati
+     (Rimuovi). Richiede il deploy della function `comunicati-invia`.
+
+### Regolamento
+
+Prima del primo invio ogni utente deve spuntare «Ho letto e accetto il regolamento». Il testo sta
+in `src/shared/moderazione/regolamento.tsx` (**PERSONALIZZA**: è un punto di partenza, non un
+parere legale) e la pagina completa è `/regolamento`. Se cambi le regole alza
+`regolamento_versione()` nel database: a tutti verrà chiesto di riaccettarlo al prossimo invio.
+La schermata di sospensione può reindirizzare a un indirizzo a tua scelta
+(`DESTINAZIONE` in `src/shared/moderazione/SchermataSospeso.tsx`).
 
 ## 4. Secret delle Edge Functions
 
@@ -91,3 +107,9 @@ usi FTP, sostituisci l'ultimo step con il deploy che preferisci: `dist/` è un s
   decodifica di riserva: è già tutto in `src/shared/img/comprimi.ts`, non toccarlo a cuor leggero.
 - Le API "gratuite" hanno quote vere: contale tu (come fa `traffico_consumo`) e fatti avvisare dal
   bot prima di scoprirlo dai cittadini.
+- **I controlli di moderazione vanno nel database, non nell'app**: regolamento e sospensioni sono
+  verificati da un trigger su ogni insert. L'app si limita a mostrarli, e se non riesce a leggere
+  lo stato dell'account resta permissiva invece di bloccarsi — è il database a dire l'ultima parola.
+- Anche le tile "gratuite" cambiano condizioni: a settembre 2026 CARTO ha iniziato a stampare
+  «API KEY REQUIRED» dentro le mappe. Lo sfondo cartografico sta in un solo file
+  (`src/shared/mappa/sfondo.ts`): se il fornitore cambia di nuovo, si tocca solo quello.

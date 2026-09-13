@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { proponiLuogo, type TipoLuogo } from "./api";
 import { vaiAlCampo } from "@/shared/form/vaiAlCampo";
+import { useFlagRegolamento } from "@/shared/moderazione/useFlagRegolamento";
 
 function nomeIniziale(user: User): string {
   const m = user.user_metadata ?? {};
@@ -18,6 +19,7 @@ export function ProponiLuogo({ user, tipo, onChiudi }: { user: User; tipo: TipoL
   const societa = tipo === "societa";
   const impianto = tipo === "impianto";
   const richiedeContatto = societa || impianto;
+  const reg = useFlagRegolamento();
   const [nome, setNome] = useState("");
   const [categoria, setCategoria] = useState("");
   const [indirizzo, setIndirizzo] = useState("");
@@ -42,6 +44,8 @@ export function ProponiLuogo({ user, tipo, onChiudi }: { user: User; tipo: TipoL
       return;
     }
     setContattoMancante(false);
+    const erroreReg = await reg.primaDiInviare();
+    if (erroreReg) { setMsg(erroreReg); return; }
     setStato("invio"); setMsg(null);
     try {
       await proponiLuogo({
@@ -50,6 +54,7 @@ export function ProponiLuogo({ user, tipo, onChiudi }: { user: User; tipo: TipoL
       });
       setStato("ok");
     } catch (err) {
+      reg.dopoErrore(err instanceof Error ? err.message : null);
       setStato("form");
       setMsg(err instanceof Error ? err.message : "Invio non riuscito.");
     }
@@ -164,6 +169,8 @@ export function ProponiLuogo({ user, tipo, onChiudi }: { user: User; tipo: TipoL
 
       <label className="campo-label">Il tuo nome/contatto (facoltativo)</label>
       <input className="onb-input" value={propostoDa} onChange={(e) => setPropostoDa(e.target.value)} maxLength={100} />
+
+      {reg.elemento}
 
       {msg && <p className="onb-error">{msg}</p>}
 

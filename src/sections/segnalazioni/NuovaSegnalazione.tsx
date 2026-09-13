@@ -6,6 +6,7 @@ import { CATEGORIE } from "./types";
 import type { Categoria } from "./types";
 import { vaiAlCampo } from "@/shared/form/vaiAlCampo";
 import { useD } from "@/shared/i18n/lingua";
+import { useFlagRegolamento } from "@/shared/moderazione/useFlagRegolamento";
 
 function nomeIniziale(user: User): string {
   const m = user.user_metadata ?? {};
@@ -20,6 +21,7 @@ export function NuovaSegnalazione({
   onInviata: () => void;
 }) {
   const td = useD();
+  const reg = useFlagRegolamento();
   const [categoria, setCategoria] = useState<Categoria | "">("");
   const [descrizione, setDescrizione] = useState("");
   const [pos, setPos] = useState<{ lat: number; lon: number } | null>(null);
@@ -57,6 +59,8 @@ export function NuovaSegnalazione({
       return;
     }
     setCampoMancante(null);
+    const erroreReg = await reg.primaDiInviare();
+    if (erroreReg) { setErrore(erroreReg); return; }
     setStato("invio");
     setErrore(null);
     try {
@@ -74,6 +78,7 @@ export function NuovaSegnalazione({
       });
       onInviata();
     } catch (e) {
+      reg.dopoErrore(e instanceof Error ? e.message : null);
       setErrore(e instanceof Error ? e.message : td("Invio non riuscito.", "Invio non riuscito."));
       setStato("idle");
     }
@@ -205,6 +210,8 @@ export function NuovaSegnalazione({
       <p className="onb-hint" style={{ marginTop: 2 }}>
         {td("Se li inserisci, vengono mostrati nella bacheca pubblica.", "Se li inserisci, vengono mostrati nella bacheca pubblica.")}
       </p>
+
+      {reg.elemento}
 
       {errore && <p className="onb-error">{errore}</p>}
 

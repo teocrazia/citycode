@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router-dom";
 import { router } from "@/app/router";
 import { LinguaProvider } from "@/shared/i18n/lingua";
+import { StatoUtenteProvider } from "@/shared/moderazione/StatoUtente";
 // Font self-hosted (no CDN Google → nessun trasferimento IP a terzi)
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/500.css";
@@ -31,7 +32,10 @@ if ("serviceWorker" in navigator) {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <LinguaProvider>
-      <RouterProvider router={router} />
+      {/* Stato moderazione dell'account: regolamento accettato e sospensione (migration 0076). */}
+      <StatoUtenteProvider>
+        <RouterProvider router={router} />
+      </StatoUtenteProvider>
     </LinguaProvider>
   </StrictMode>,
 );

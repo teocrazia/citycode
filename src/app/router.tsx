@@ -40,6 +40,8 @@ const FarmacieSection = pigra(() => import("@/sections/farmacie/FarmacieSection"
 const NumeriSection = pigra(() => import("@/sections/home/NumeriSection"), "NumeriSection");
 const AccountSection = pigra(() => import("@/sections/account/AccountSection"), "AccountSection");
 const PrivacyPolicy = pigra(() => import("@/sections/legal/PrivacyPolicy"), "PrivacyPolicy");
+const Regolamento = pigra(() => import("@/sections/legal/Regolamento"), "Regolamento");
+const ComunicatiSection = pigra(() => import("@/sections/comunicati/ComunicatiSection"), "ComunicatiSection");
 const CookiePolicy = pigra(() => import("@/sections/legal/CookiePolicy"), "CookiePolicy");
 
 const placeholderRoutes = [
@@ -85,6 +87,8 @@ export const router = createBrowserRouter(
         { path: "treni", element: <TreniSection /> },
         { path: "milano", element: <MilanoSection /> },
         { path: "privacy", element: <PrivacyPolicy /> },
+        { path: "regolamento", element: <Regolamento /> },
+        { path: "comunicati", element: <ComunicatiSection /> },
         { path: "cookie", element: <CookiePolicy /> },
         ...placeholderRoutes,
         { path: "*", element: <Navigate to="/" replace /> },

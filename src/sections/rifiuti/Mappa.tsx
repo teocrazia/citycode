@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
+import { aggiungiSfondo } from "@/shared/mappa/sfondo";
 import "leaflet/dist/leaflet.css";
 import { useD } from "@/shared/i18n/lingua";
 import { getCentri, getVieConCoord, getZoneGeo, norm } from "./data";
@@ -122,10 +123,7 @@ export function Mappa({
       casa?.lat && casa?.lon ? [casa.lat, casa.lon] : CENTRO,
       14,
     );
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
-      attribution: "© OpenStreetMap, © CARTO",
-      maxZoom: 19,
-    }).addTo(map);
+    aggiungiSfondo(map);
     mapRef.current = map;
 
     let alive = true;

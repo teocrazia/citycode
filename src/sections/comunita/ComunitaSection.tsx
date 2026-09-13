@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import L from "leaflet";
+import { aggiungiSfondo } from "@/shared/mappa/sfondo";
 import "leaflet/dist/leaflet.css";
 import { ProponiLuogo } from "@/shared/proponi/ProponiLuogo";
 import { useAuth } from "@/shared/auth/useAuth";
@@ -151,10 +152,7 @@ export function ComunitaSection() {
   useEffect(() => {
     if (!ref.current || mapRef.current) return;
     const map = L.map(ref.current).setView(CENTRO, 14);
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
-      attribution: "© OpenStreetMap, © CARTO",
-      maxZoom: 19,
-    }).addTo(map);
+    aggiungiSfondo(map);
     mapRef.current = map;
 
     const groups: Record<Cat, L.LayerGroup> = {

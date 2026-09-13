@@ -35,7 +35,7 @@ Così appare l'app appena clonata, con i dati d'esempio di Esempiopoli:
 | Area | Sezioni |
 |---|---|
 | Servizi quotidiani | 🗑️ Rifiuti (calendario per zona + "dove lo butto?" + promemoria push) · 💊 Farmacie di turno · ☎️ Numeri utili · 🌦️ Meteo |
-| Partecipazione | 📍 Segnalazioni con moderazione via bot Telegram e bacheca pubblica · 🐾 Animali (adozioni/smarriti) · 💬 Feedback |
+| Partecipazione | 📍 Segnalazioni con moderazione via bot Telegram e bacheca pubblica · 🐾 Animali (adozioni/smarriti) · 💬 Feedback · 🗞️ Comunicati stampa di enti e associazioni · 📋 Regolamento da accettare prima di inviare, con sospensione degli account dal bot |
 | Mobilità | 🚦 Traffico in tempo reale (TomTom) con notifiche per fascia oraria · 🚆 Treni · 🚌 Autobus · 🔌 Colonnine EV · ⛽ Prezzi carburanti |
 | Vivere la città | 🎉 Eventi (proposte cittadine + aggregazione automatica) · 📰 News (aggregatore multi-fonte con dedup) · 🍽️ Ristoranti · 🎬 Cinema · 🏀 Sport · 🤝 Comunità |
 | Cultura | 🏛️ Guida turistica con POI e audioguida · 📜 Storia · 📚 Rassegne |

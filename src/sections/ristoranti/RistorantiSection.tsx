@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
+import { aggiungiSfondo } from "@/shared/mappa/sfondo";
 import "leaflet/dist/leaflet.css";
 import {
   getRistoranti, getDettaglio, apertoOra, CAT_RIST, prezzoLabel,
@@ -28,9 +29,7 @@ export function RistorantiSection() {
   useEffect(() => {
     if (!ref.current || mapRef.current) return;
     const map = L.map(ref.current, { zoomControl: true }).setView(CENTRO, 15);
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
-      attribution: "© OpenStreetMap, © CARTO", maxZoom: 19,
-    }).addTo(map);
+    aggiungiSfondo(map);
     mapRef.current = map;
     return () => { map.remove(); mapRef.current = null; };
   }, []);

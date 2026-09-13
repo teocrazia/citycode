@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { proponiEvento } from "./data";
 import { vaiAlCampo } from "@/shared/form/vaiAlCampo";
+import { useFlagRegolamento } from "@/shared/moderazione/useFlagRegolamento";
 
 type Stato = "form" | "invio" | "fatto" | "errore";
 type Ingresso = "" | "gratuito" | "pagamento";
@@ -24,6 +25,7 @@ export function ProponiEvento({ user, onChiudi }: { user: User; onChiudi: () => 
   const [msg, setMsg] = useState<string | null>(null);
   const [ingressoMancante, setIngressoMancante] = useState(false);
   const nome = nomeUtente(user);
+  const reg = useFlagRegolamento();
 
   async function invia(e: React.FormEvent) {
     e.preventDefault();
@@ -35,6 +37,8 @@ export function ProponiEvento({ user, onChiudi }: { user: User; onChiudi: () => 
       return;
     }
     setIngressoMancante(false);
+    const erroreReg = await reg.primaDiInviare();
+    if (erroreReg) { setMsg(erroreReg); setStato("errore"); return; }
     setStato("invio"); setMsg(null);
     try {
       await proponiEvento(user.id, {
@@ -43,6 +47,7 @@ export function ProponiEvento({ user, onChiudi }: { user: User; onChiudi: () => 
       });
       setStato("fatto");
     } catch (err) {
+      reg.dopoErrore(err instanceof Error ? err.message : null);
       setStato("errore");
       setMsg(err instanceof Error ? err.message : "Invio non riuscito.");
     }
@@ -110,6 +115,8 @@ export function ProponiEvento({ user, onChiudi }: { user: User; onChiudi: () => 
         maxLength={1200} rows={4} placeholder="Cosa, per chi, dettagli…" />
 
       <p className="rif-nota" style={{ margin: "10px 0 0" }}>Invii come <strong>{nome}</strong>.</p>
+
+      {reg.elemento}
 
       {stato === "errore" && <p className="onb-error">{msg}</p>}
 

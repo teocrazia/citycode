@@ -19,7 +19,7 @@ export function iconaSpecie(specie: Specie | null | undefined): string {
   return SPECIE.find((s) => s.id === specie)?.icon ?? "🐾";
 }
 
-export type Stato = "in_attesa" | "pubblicata" | "rifiutata" | "risolta";
+export type Stato = "in_attesa" | "in_carico" | "pubblicata" | "rifiutata" | "risolta";
 
 /** Etichetta, icona e colore per lo stato di un annuncio (vista "I miei annunci"). */
 export const STATO_INFO: Record<Stato, { label: string; icon: string; colore: string }> = {
@@ -27,6 +27,7 @@ export const STATO_INFO: Record<Stato, { label: string; icon: string; colore: st
   pubblicata: { label: "Pubblicato", icon: "✅", colore: "#1a7f37" },
   risolta: { label: "Risolto", icon: "🏁", colore: "#0e7c7b" },
   rifiutata: { label: "Non approvato", icon: "✖️", colore: "#b3261e" },
+  in_carico: { label: "Preso in carico", icon: "📥", colore: "#4867a8" },
 };
 
 export interface Animale {

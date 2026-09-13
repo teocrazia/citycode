@@ -130,7 +130,7 @@ export function AccountSection() {
           In alternativa puoi chiedere la cancellazione scrivendo a privacy@example.com.
         </p>
         <p className="home-footer-links">
-          <Link to="/privacy">Privacy</Link> · <Link to="/cookie">Cookie</Link>
+          <Link to="/privacy">Privacy</Link> · <Link to="/cookie">Cookie</Link> · <Link to="/regolamento">Regolamento</Link>
         </p>
       </section>
     </div>

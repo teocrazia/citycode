@@ -12,6 +12,7 @@ import {
   type MioFeedback,
 } from "./data";
 import { vaiAlCampo } from "@/shared/form/vaiAlCampo";
+import { useFlagRegolamento } from "@/shared/moderazione/useFlagRegolamento";
 
 const TIPI: { id: FeedbackTipo; label: string; icon: string }[] = [
   { id: "errore", label: "Errore", icon: "🐞" },
@@ -72,6 +73,7 @@ export function FeedbackSection() {
   const [stato, setStato] = useState<"idle" | "invio" | "ok" | "errore">("idle");
   const [errMsg, setErrMsg] = useState("");
   const [msgMancante, setMsgMancante] = useState(false);
+  const reg = useFlagRegolamento();
 
   async function invia() {
     if (messaggio.trim().length < 4) {
@@ -82,11 +84,14 @@ export function FeedbackSection() {
       return;
     }
     setMsgMancante(false);
+    const erroreReg = await reg.primaDiInviare();
+    if (erroreReg) { setErrMsg(erroreReg); setStato("errore"); return; }
     setStato("invio");
     try {
       await postFeedback({ tipo, messaggio: messaggio.trim(), contatto: contatto.trim() });
       setStato("ok");
     } catch (e) {
+      reg.dopoErrore(e instanceof Error ? e.message : null);
       setErrMsg(e instanceof Error ? e.message : "Invio non riuscito.");
       setStato("errore");
     }
@@ -196,6 +201,8 @@ export function FeedbackSection() {
             value={contatto}
             onChange={(e) => setContatto(e.target.value)}
           />
+
+          {reg.elemento}
 
           {stato === "errore" && <p className="onb-error">{errMsg}</p>}
 

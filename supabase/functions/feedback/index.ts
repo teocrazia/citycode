@@ -9,6 +9,7 @@
 // Endpoint pubblico (no x-mod-secret): lo chiama il browser. Deploy con "Verify JWT" OFF.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { rispostaInvioBloccato } from "../_shared/moderazione.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -67,6 +68,8 @@ Deno.serve(async (req) => {
     .select("id")
     .single();
 
+  const bloccato = rispostaInvioBloccato(error, cors);
+  if (bloccato) return bloccato;
   if (error || !data) {
     return Response.json({ ok: false, error: error?.message ?? "Invio non riuscito." }, { status: 500, headers: cors });
   }

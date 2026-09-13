@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { MapPicker } from "@/sections/segnalazioni/MapPicker";
 import { useD } from "@/shared/i18n/lingua";
+import { useFlagRegolamento } from "@/shared/moderazione/useFlagRegolamento";
 import { indirizzoDaCoord, inviaAnnuncio } from "./data";
 import { CATEGORIE, SPECIE } from "./types";
 import type { Categoria, Specie } from "./types";
@@ -20,6 +21,7 @@ export function NuovoAnnuncio({
   onInviato: () => void;
 }) {
   const td = useD();
+  const reg = useFlagRegolamento();
   const [categoria, setCategoria] = useState<Categoria | "">("");
   const [specie, setSpecie] = useState<Specie | "">("");
   const [descrizione, setDescrizione] = useState("");
@@ -57,6 +59,8 @@ export function NuovoAnnuncio({
       return;
     }
     setCampoMancante(null);
+    const erroreReg = await reg.primaDiInviare();
+    if (erroreReg) { setErrore(erroreReg); return; }
     setStato("invio");
     setErrore(null);
     try {
@@ -75,6 +79,7 @@ export function NuovoAnnuncio({
       });
       onInviato();
     } catch (e) {
+      reg.dopoErrore(e instanceof Error ? e.message : null);
       setErrore(e instanceof Error ? e.message : td("Invio non riuscito.", "Invio non riuscito."));
       setStato("idle");
     }
@@ -203,6 +208,8 @@ export function NuovoAnnuncio({
       <p className="onb-hint" style={{ marginTop: 2 }}>
         {td("Se li inserisci, vengono mostrati nell'annuncio così la gente può contattarti su FB/Instagram.", "Se li inserisci, vengono mostrati nell'annuncio così la gente può contattarti su FB/Instagram.")}
       </p>
+
+      {reg.elemento}
 
       {errore && <p className="onb-error">{errore}</p>}
 

@@ -112,7 +112,7 @@ export function Home() {
           <Link to="/feedback">💬 {td("Migliora l'app: bug o idee", "Migliora l'app: bug o idee")}</Link>
         </p>
         <p className="home-footer-links">
-          <Link to="/privacy">Privacy</Link> · <Link to="/cookie">Cookie</Link>
+          <Link to="/privacy">Privacy</Link> · <Link to="/cookie">Cookie</Link> · <Link to="/regolamento">Regolamento</Link>
         </p>
       </footer>
     </div>

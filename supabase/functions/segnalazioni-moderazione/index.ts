@@ -27,6 +27,9 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
+import {
+  annullaAzioneUtente, bottoniUtenti, gestisciAzioneUtente, inviaSchedeUtenti, MARCATORE_CERCA,
+} from "./utenti.ts";
 
 const TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN")!;
 const CHAT = Deno.env.get("TELEGRAM_ADMIN_CHAT_ID")!;
@@ -169,7 +172,8 @@ async function inviaMenu(): Promise<void> {
         [{ text: "📝 Richieste modifiche", callback_data: "menu:fb" }],
         [{ text: "📰 News pendenti", callback_data: "menu:news" }],
         [{ text: "📊 Statistiche", callback_data: "menu:stats" }],
-        [{ text: "👥 Utenti registrati", callback_data: "menu:utenti" }],
+        [{ text: "👥 Utenti (cerca · sospendi)", callback_data: "menu:utenti" }],
+        [{ text: "📰 Comunicati stampa", callback_data: "menu:com" }],
         [{ text: "🚨 Emergenza (rossa)", callback_data: "menu:emerg" }],
         [{ text: "📢 Avviso pubblico (verde)", callback_data: "menu:avviso" }],
       ],
@@ -192,6 +196,7 @@ async function inviaUtenti(supabase: ReturnType<typeof createClient>): Promise<v
       + `🆕 Ultimi 7 giorni: ${d.ultimi7}\n`
       + `📅 Ultimi 30 giorni: ${d.ultimi30}\n`
       + `🔔 Con notifiche attive: ${d.push}`,
+    reply_markup: bottoniUtenti(),
   });
 }
 
@@ -308,6 +313,18 @@ const TAVOLE: Record<string, TabellaCfg> = {
     fb: false,
     risolvibile: false,
     prendibile: true,
+    etichettaRisolto: "",
+    statoPub: "pubblicato",
+    statoRej: "rifiutato",
+  },
+  // Comunicati stampa (EF comunicati-invia, migration 0076): Pubblica/Rifiuta cambiano solo lo stato.
+  comunicati: {
+    titolo: "📰 COMUNICATO STAMPA",
+    categorie: {},
+    bucket: "",
+    fb: false,
+    risolvibile: false,
+    prendibile: false,
     etichettaRisolto: "",
     statoPub: "pubblicato",
     statoRej: "rifiutato",
@@ -569,6 +586,43 @@ async function inviaGestioneFeedback(supabase: ReturnType<typeof createClient>) 
       ]],
     };
     await tg("sendMessage", { chat_id: CHAT, text: testo, reply_markup });
+  }
+}
+
+/** /comunicati: quelli in attesa con Pubblica/Rifiuta, gli ultimi pubblicati con Rimuovi. */
+async function inviaGestioneComunicati(supabase: ReturnType<typeof createClient>) {
+  const quando = (iso: string) =>
+    new Date(iso).toLocaleString("it-IT", { timeZone: "Europe/Rome", dateStyle: "medium", timeStyle: "short" });
+  const { data: attesa } = await supabase
+    .from("comunicati").select("id,ente,titolo,testo,link,contatto,created_at")
+    .eq("stato", "in_attesa").order("created_at", { ascending: true }).limit(20);
+  const { data: pubblicati } = await supabase
+    .from("comunicati").select("id,ente,titolo,created_at")
+    .eq("stato", "pubblicato").order("created_at", { ascending: false }).limit(10);
+
+  await tg("sendMessage", {
+    chat_id: CHAT,
+    text: `📰 Comunicati stampa — in attesa: ${(attesa ?? []).length} · ultimi pubblicati: ${(pubblicati ?? []).length}`,
+  });
+  for (const c of (attesa ?? []) as any[]) {
+    const estratto = c.testo.length > 2500 ? `${c.testo.slice(0, 2500)}…` : c.testo;
+    await tg("sendMessage", {
+      chat_id: CHAT,
+      disable_web_page_preview: true,
+      text: `⏳ IN ATTESA · ${quando(c.created_at)}\nDa: ${c.ente}\nTitolo: ${c.titolo}\n\n${estratto}` +
+        (c.link ? `\n\nLink: ${c.link}` : "") + (c.contatto ? `\nRecapito (non pubblico): ${c.contatto}` : ""),
+      reply_markup: { inline_keyboard: [
+        [{ text: "✅ Pubblica", callback_data: `ok:comunicati:${c.id}` }],
+        [{ text: "🚫 Rifiuta", callback_data: `no:comunicati:${c.id}` }],
+      ] },
+    });
+  }
+  for (const c of (pubblicati ?? []) as any[]) {
+    await tg("sendMessage", {
+      chat_id: CHAT,
+      text: `✅ PUBBLICATO · ${quando(c.created_at)}\n${c.ente} — ${c.titolo}`,
+      reply_markup: { inline_keyboard: [[{ text: "🗑️ Rimuovi", callback_data: `rim:comunicati:${c.id}` }]] },
+    });
   }
 }
 
@@ -948,6 +1002,13 @@ Deno.serve(async (req) => {
       return new Response("ok");
     }
 
+    // Ricerca utente: l'admin ha toccato "🔍 Cerca utente" e ora arriva il testo da cercare.
+    if (replyText.includes(MARCATORE_CERCA)) {
+      const q = String(body.message.text).trim().slice(0, 80);
+      await inviaSchedeUtenti(createClient(SUPABASE_URL, SERVICE_KEY), tg, String(body.message.chat.id), { q, lim: 10 });
+      return new Response("ok");
+    }
+
     // Risposta a un suggerimento/feedback: l'admin ha toccato un bottone (presa/impl/ko), il bot ha
     // chiesto un commento via force_reply (prompt con marcatore [#FB <id> <stato>]); ora arriva il testo.
     const mFb = replyText.match(/\[#FB ([0-9a-fA-F-]{36}) (presa|impl|ko)\]/);
@@ -1046,7 +1107,8 @@ Deno.serve(async (req) => {
           { command: "richieste", description: "Richieste modifiche app (in attesa/in carico)" },
           { command: "news", description: "News pendenti" },
           { command: "stats", description: "Statistiche" },
-          { command: "utenti", description: "Utenti registrati" },
+          { command: "utenti", description: "Utenti: cerca, sospendi, riattiva" },
+          { command: "comunicati", description: "Comunicati stampa in attesa e pubblicati" },
           { command: "emergenza", description: "Avviso di emergenza (rosso + sirena)" },
           { command: "avviso", description: "Avviso di pubblica utilità (verde)" },
         ],
@@ -1072,6 +1134,8 @@ Deno.serve(async (req) => {
     } else if (txt === "/news") {
       const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
       await inviaGestioneNews(supabase);
+    } else if (txt === "/comunicati") {
+      await inviaGestioneComunicati(createClient(SUPABASE_URL, SERVICE_KEY));
     }
     return new Response("ok");
   }
@@ -1098,6 +1162,7 @@ Deno.serve(async (req) => {
       else if (what === "news") await inviaGestioneNews(supabase);
       else if (what === "stats") await inviaStats();
       else if (what === "utenti") await inviaUtenti(supabase);
+      else if (what === "com") await inviaGestioneComunicati(supabase);
       else if (what === "emerg") {
         await tg("sendMessage", {
           chat_id: cq.message.chat.id,
@@ -1111,6 +1176,31 @@ Deno.serve(async (req) => {
           reply_markup: { force_reply: true, input_field_placeholder: "Testo dell'avviso…" },
         });
       }
+      return new Response("ok");
+    }
+
+    // Utenti: ricerca e liste
+    if (action === "ucerca") {
+      await tg("answerCallbackQuery", { callback_query_id: cq.id });
+      await tg("sendMessage", {
+        chat_id: cq.message.chat.id,
+        text: `🔍 Rispondi a QUESTO messaggio con l'email o il nome (anche solo una parte).\n\n${MARCATORE_CERCA}`,
+        reply_markup: { force_reply: true, input_field_placeholder: "email o nome…" },
+      });
+      return new Response("ok");
+    }
+    if (action === "uultimi" || action === "usospesi") {
+      await tg("answerCallbackQuery", { callback_query_id: cq.id });
+      await inviaSchedeUtenti(supabase, tg, String(cq.message.chat.id),
+        action === "usospesi" ? { soloSospesi: true, lim: 25 } : { lim: 10 });
+      return new Response("ok");
+    }
+    if (action === "uannulla") {
+      await annullaAzioneUtente(supabase, tg, cq, parti[1]);
+      return new Response("ok");
+    }
+    // Utenti: sospendi / sospendi e nascondi (con conferma) / riattiva
+    if (await gestisciAzioneUtente(supabase, tg, cq, action, parti[1] ?? "")) {
       return new Response("ok");
     }
 

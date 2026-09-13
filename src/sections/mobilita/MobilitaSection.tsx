@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
+import { aggiungiSfondo } from "@/shared/mappa/sfondo";
 import "leaflet/dist/leaflet.css";
 import {
   getColonnine,
@@ -63,10 +64,7 @@ export function MobilitaSection() {
   useEffect(() => {
     if (!ref.current || mapRef.current) return;
     const map = L.map(ref.current).setView(CENTRO, 13);
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
-      attribution: "© OpenStreetMap, © CARTO",
-      maxZoom: 19,
-    }).addTo(map);
+    aggiungiSfondo(map);
     mapRef.current = map;
 
     const colGroup = L.layerGroup().addTo(map);

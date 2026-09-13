@@ -10,6 +10,7 @@
 // Endpoint pubblico (no x-mod-secret): lo chiama il browser. Deploy con "Verify JWT" OFF.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { rispostaInvioBloccato } from "../_shared/moderazione.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -91,6 +92,11 @@ Deno.serve(async (req) => {
     } catch { /* token non valido → user_id resta null */ }
   }
 
+  // Account obbligatorio: senza, regolamento e sospensioni non si possono applicare.
+  if (!user_id) {
+    return Response.json({ ok: false, error: "Per inviare una proposta devi aver effettuato l'accesso." }, { status: 401, headers: cors });
+  }
+
   // Anti-flood: se ci sono troppe proposte in coda, rifiuta.
   const { count } = await supa
     .from("luoghi_proposti").select("id", { count: "exact", head: true }).eq("stato", "in_attesa");
@@ -109,6 +115,8 @@ Deno.serve(async (req) => {
     .select("id")
     .single();
 
+  const bloccato = rispostaInvioBloccato(error, cors);
+  if (bloccato) return bloccato;
   if (error || !data) {
     return Response.json({ ok: false, error: error?.message ?? "Inserimento non riuscito." }, { status: 500, headers: cors });
   }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
+import { aggiungiSfondo } from "@/shared/mappa/sfondo";
 import "leaflet/dist/leaflet.css";
 import { useD } from "@/shared/i18n/lingua";
 
@@ -45,10 +46,7 @@ export function MapPicker({
     if (!ref.current || mapRef.current) return;
     const start = value ? ([value.lat, value.lon] as L.LatLngTuple) : casaIniziale();
     const map = L.map(ref.current).setView(start, 15);
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
-      attribution: "© OpenStreetMap, © CARTO",
-      maxZoom: 19,
-    }).addTo(map);
+    aggiungiSfondo(map);
     mapRef.current = map;
     if (value) setMarker(value.lat, value.lon);
 

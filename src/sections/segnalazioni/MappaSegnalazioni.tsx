@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import L from "leaflet";
+import { aggiungiSfondo } from "@/shared/mappa/sfondo";
 import "leaflet/dist/leaflet.css";
 import { CATEGORIE, STATO_BACHECA, statoBacheca } from "./types";
 import type { Segnalazione } from "./types";
@@ -28,10 +29,7 @@ export function MappaSegnalazioni({ items }: { items: Segnalazione[] }) {
   useEffect(() => {
     if (!ref.current || mapRef.current) return;
     const map = L.map(ref.current).setView(CENTRO, 14);
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
-      attribution: "© OpenStreetMap, © CARTO",
-      maxZoom: 19,
-    }).addTo(map);
+    aggiungiSfondo(map);
     mapRef.current = map;
 
     const punti: L.LatLngTuple[] = [];
