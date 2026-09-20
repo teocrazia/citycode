@@ -3,7 +3,7 @@
 // gestione delle notifiche push (promemoria rifiuti).
 import { precacheAndRoute, createHandlerBoundToURL } from "workbox-precaching";
 import { NavigationRoute, registerRoute } from "workbox-routing";
-import { StaleWhileRevalidate } from "workbox-strategies";
+import { NetworkFirst } from "workbox-strategies";
 import { ExpirationPlugin } from "workbox-expiration";
 import { clientsClaim } from "workbox-core";
 
@@ -32,8 +32,13 @@ if (SUPA_URL) {
       const token = authz?.startsWith("Bearer ") ? authz.slice(7) : null;
       return !token || token === ANON_KEY; // solo letture anonime
     },
-    new StaleWhileRevalidate({
+    // Rete prima, cache solo se la rete non risponde (offline o oltre 5 secondi). Prima era
+    // stale-while-revalidate: la risposta arrivava SUBITO dalla cache, anche vecchia di tre giorni,
+    // e l'app la mostrava come attuale — per esempio «Nessun evento» sul traffico in città
+    // (VERIFICA-SICUREZZA S7). Le sezioni con dati che cambiano mostrano l'ora dell'ultimo controllo.
+    new NetworkFirst({
       cacheName: "supabase-dati",
+      networkTimeoutSeconds: 5,
       plugins: [new ExpirationPlugin({ maxEntries: 80, maxAgeSeconds: 3 * 24 * 3600 })],
     }),
   );

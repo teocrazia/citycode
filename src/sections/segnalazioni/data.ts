@@ -1,5 +1,5 @@
 import { supabase } from "@/shared/supabase/client";
-import { comprimiImmagine, UPLOAD_OPTS_CACHE } from "@/shared/img/comprimi";
+import { caricaMedia } from "@/shared/media/media";
 import { STATI_BACHECA } from "./types";
 import type { Categoria, Segnalazione } from "./types";
 
@@ -15,7 +15,8 @@ export interface NuovaSegnalazione {
   recapito?: string | null;
   facebook?: string | null;
   instagram?: string | null;
-  foto?: File | null;
+  foto?: File[];
+  video?: File | null;
 }
 
 /** Reverse-geocoding via Nominatim (OSM): da coordinate → "Via X 12". */
@@ -36,24 +37,16 @@ export async function indirizzoDaCoord(lat: number, lon: number): Promise<string
   }
 }
 
-/** Carica la foto (se presente) e crea la segnalazione (stato in_attesa). */
+/** Carica foto e video (se presenti) e crea la segnalazione (stato in_attesa). */
 export async function inviaSegnalazione(
   userId: string,
   s: NuovaSegnalazione,
 ): Promise<void> {
   if (!supabase) throw new Error("Servizio non disponibile.");
 
-  let foto_path: string | null = null;
-  if (s.foto) {
-    const foto = await comprimiImmagine(s.foto);
-    const ext = foto.name.split(".").pop()?.toLowerCase() || "jpg";
-    const path = `${userId}/${Date.now()}.${ext}`;
-    const { error: upErr } = await supabase.storage
-      .from(BUCKET)
-      .upload(path, foto, { upsert: false, contentType: foto.type, ...UPLOAD_OPTS_CACHE });
-    if (upErr) throw upErr;
-    foto_path = path;
-  }
+  // Fino a 3 foto e un video, nei bucket PRIVATI (migration 0081/0084): diventano pubblici solo
+  // quando la segnalazione viene approvata.
+  const media = await caricaMedia(BUCKET, userId, s.foto ?? [], s.video ?? null);
 
   const { error } = await supabase.from("segnalazioni").insert({
     user_id: userId,
@@ -66,7 +59,9 @@ export async function inviaSegnalazione(
     recapito: s.recapito?.trim() || null,
     facebook: s.facebook?.trim() || null,
     instagram: s.instagram?.trim() || null,
-    foto_path,
+    foto_path: media.foto_path,
+    foto_extra: media.foto_extra,
+    video_path: media.video_path,
     stato: "in_attesa",
   });
   if (error) throw error;
@@ -74,7 +69,7 @@ export async function inviaSegnalazione(
 
 /** Colonne leggibili pubblicamente (senza `risposta`, che è una nota privata per l'autore). */
 const COLS_PUBB =
-  "id,categoria,descrizione,foto_path,lat,lon,via,nome,facebook,instagram,stato,moderato_at,created_at";
+  "id,categoria,descrizione,foto_path,foto_extra,video_path,lat,lon,via,nome,facebook,instagram,stato,moderato_at,created_at";
 
 export async function getPubblicate(): Promise<Segnalazione[]> {
   if (!supabase) return [];
@@ -143,19 +138,23 @@ export async function chiudiSegnalazione(id: string): Promise<void> {
   if (!r.ok || !d.ok) throw new Error(d.error ?? "Chiusura non riuscita.");
 }
 
-/** Diritto all'oblio (parziale): cancella tutte le segnalazioni e foto dell'utente. */
-export async function eliminaMieiDati(userId: string): Promise<void> {
+/**
+ * «Elimina i miei dati»: cancella tutti i contenuti di questa sezione e le loro foto, passando dal
+ * server (Edge Function elimina-miei-dati). Una delete diretta dal browser veniva rifiutata in
+ * silenzio dalle policy e l'app diceva «eliminati» senza cancellare nulla.
+ */
+export async function eliminaMieiDati(_userId: string): Promise<void> {
   if (!supabase) throw new Error("Servizio non disponibile.");
-  const { data } = await supabase
-    .from("segnalazioni")
-    .select("foto_path")
-    .eq("user_id", userId);
-  const paths = (data ?? [])
-    .map((r) => (r as { foto_path: string | null }).foto_path)
-    .filter((p): p is string => Boolean(p));
-  if (paths.length) await supabase.storage.from("segnalazioni").remove(paths);
-  const { error } = await supabase.from("segnalazioni").delete().eq("user_id", userId);
-  if (error) throw error;
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Devi aver effettuato l'accesso.");
+  const r = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/elimina-miei-dati`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    body: JSON.stringify({ tipo: "segnalazioni" }),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.ok) throw new Error(d.error ?? "Cancellazione non riuscita, riprova.");
 }
 
 export function fotoUrl(path: string | null): string | null {

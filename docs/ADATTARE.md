@@ -70,6 +70,71 @@ protocollo annotato nei commenti delle Edge Functions, che riflette il comportam
 `account`, `legal`, `feedback`, `home`, i18n, notifiche push — generiche: cambiano solo testi e
 branding (nome app, colori, policy, contatti), nessuna integrazione da riscrivere.
 
+## Novità di questa versione (settembre 2026)
+
+Tre blocchi nuovi, tutti opzionali ma già cablati.
+
+### Pannello amministratore nell'app
+
+`/admin`: coda dei contenuti da moderare, ricerca, azioni (pubblica, rifiuti, rispondi, sospendi
+un account) senza passare da Telegram. Chi è amministratore sta nella tabella `amministratori`:
+nella migration `0077_admin_app.sql` c'è una riga con `tua.email@example.com` da sostituire con
+la tua, **dopo** il primo accesso all'app (l'utente deve esistere in `auth.users`).
+
+### Traffico in città
+
+`/traffico-citta`: incidenti, chiusure e lavori dentro il confine comunale, su mappa. **Non costa
+nessuna chiamata TomTom in più**: usa la stessa lettura degli incidenti delle tratte extraurbane.
+Da personalizzare: il poligono del confine, in due posti che devono coincidere —
+`supabase/functions/traffico/citta.ts` (`CONFINE_COMUNE`) e `src/sections/traffico-citta/data.ts`.
+Si ricava da OpenStreetMap (cerca il comune, apri la relation, esporta il poligono) e si
+semplifica a 50-80 vertici con mapshaper.org.
+
+Sul consumo TomTom: il piano gratuito è **mensile e per prodotto** (2.500 letture incidenti,
+20.000 di flusso). La funzione `traffico` legge gli incidenti a cadenza adattiva e il flusso con
+un moltiplicatore per fascia oraria (niente di notte, fitto nelle ore di punta): con 25 punti si
+resta sotto i limiti. Non aprire più account per avere più crediti: è contro i termini d'uso.
+
+### Foto e video degli utenti
+
+Fino a 3 foto e 1 video (30 secondi) per segnalazione e per annuncio animali, **privati fino
+all'approvazione**: il browser carica nei bucket `*-attesa`, il server li sposta nel pubblico solo
+quando il contenuto diventa visibile e li cancella sul rifiuto. Il video viene compresso sul
+telefono prima dell'invio (720p, circa 1,5 Mbps, libreria `mediabunny`).
+
+I video approvati **non restano su Supabase**: 20 MB serviti a ogni riproduzione bruciano la banda
+del piano gratuito. Vanno sull'hosting del sito, in una cartella FUORI da quella dell'app (il
+deploy FTP sincronizza e cancellerebbe tutto il resto). Servono tre cose:
+
+1. **`public/api/video.php`** (già nel repo) pubblicato con l'app: riceve i video e li scrive in
+   `/video/<tabella>/<id>.<ext>`. Richiede PHP 7.2+ con l'estensione sodium.
+2. **Una coppia di chiavi Ed25519**: la privata nel secret `VIDEO_FIRMA_SEGRETA` della Edge
+   Function, la pubblica dentro `video.php` (non è un segreto). Si generano così:
+
+   ```bash
+   node -e 'const c=require("crypto");const{privateKey}=c.generateKeyPairSync("ed25519");const j=privateKey.export({format:"jwk"});const s=Buffer.from(j.d,"base64url"),p=Buffer.from(j.x,"base64url");console.log("PUBBLICA :",p.toString("base64"));console.log("SEGRETA  :",Buffer.concat([s,p]).toString("base64"))'
+   ```
+
+3. **I secret `VIDEO_ENDPOINT` e `VIDEO_BASE`** (indirizzo dello script PHP e cartella pubblica).
+
+Lo script accetta solo richieste firmate, valide 5 minuti, controlla che il file sia davvero un
+video e genera un `.htaccess` che impedisce l'elenco dei file e l'esecuzione di script.
+
+### Sicurezza e privacy (migration 0079-0084)
+
+Limiti di invio per account, quote di caricamento, permessi per colonna, cancellazione completa
+dell'account (`account-delete`), «Elimina i miei dati» (`elimina-miei-dati`), Content Security
+Policy in sola osservazione con raccolta delle violazioni (`csp-report` + tabella
+`csp_violazioni`). Nel file `public/.htaccess` ci sono gli indirizzi da personalizzare: progetto
+Supabase, statistiche, iframe esterni.
+
+### Notizie che scadono
+
+Gli avvisi con una data (una riunione, un festival, un bando) spariscono dall'elenco il giorno
+dopo: `news.scade_il`, riempito da Gemini insieme al riassunto e, se la quota gratuita è finita,
+da un riconoscitore di date scritto a mano. La cronaca non scade. Per l'arretrato:
+`GET /news-fetch?scadenze=250`.
+
 ## Checklist pratica del fork
 
 1. **Branding**: `index.html` (title, description, OG), `vite.config.ts` (manifest PWA), icone in
@@ -79,6 +144,8 @@ branding (nome app, colori, policy, contatti), nessuna integrazione da riscriver
    autobus, mappa, eventi curati.
 3. **Legale**: `src/sections/legal/` — titolare del trattamento, email privacy
    (`privacy@example.com` → la tua), hosting dichiarato.
+3-bis. **Confini e chiavi**: poligono del comune (traffico in città), email del primo
+   amministratore, chiavi del video hosting, indirizzi nel `public/.htaccess`.
 4. **Backend**: progetto Supabase + migration + Edge Functions + cron + secret
    (vedi [SETUP.md](SETUP.md)).
 5. **Fonti Tier 2**: una alla volta, partendo da ciò che serve di più alla tua città. L'app regge

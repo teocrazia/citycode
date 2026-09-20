@@ -31,6 +31,7 @@ export const APPS: AppTile[] = [
   { label: "Rassegna letteraria", short: "Letteratura", icon: "📚", to: "/rassegna-letteraria", color: "#8e44ad", en: { label: "Literary Festival", short: "Books" } },
   { label: "Bar e ristoranti", short: "Ristoranti", icon: "🍽️", to: "/ristoranti", color: "#be185d", en: { label: "Bars & restaurants", short: "Eat out" } },
   { label: "Traffico", short: "Traffico", icon: "🚦", to: "/traffico", color: "#b3261e", en: { label: "Traffic", short: "Traffic" } },
+  { label: "Traffico in città", short: "In città", icon: "🚧", to: "/traffico-citta", color: "#c2410c", en: { label: "City traffic", short: "City" } },
   { label: "Mappa", short: "Mappa", icon: "🗺️", to: "/mappa", color: "#0e7c7b", en: { label: "Map", short: "Map" } },
   { label: "Mobilità", short: "Mobilità", icon: "🚗", to: "/mobilita", color: "#1f7a5a", en: { label: "Mobility", short: "Mobility" } },
   { label: "Farmacie", short: "Farmacie", icon: "💊", to: "/farmacie", color: "#1aa251", cross: true, en: { label: "Pharmacies", short: "Pharmacies" } },

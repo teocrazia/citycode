@@ -3,7 +3,8 @@ import { SkeletonLista } from "@/shared/ui/Skeleton";
 import { Link } from "react-router-dom";
 import type { User } from "@supabase/supabase-js";
 import { ErroreRete } from "@/shared/ui/ErroreRete";
-import { chiudiSegnalazione, fotoUrl, getMie, linkSegnalazione } from "./data";
+import { chiudiSegnalazione, getMie, linkSegnalazione } from "./data";
+import { GalleriaMedia } from "@/shared/media/GalleriaMedia";
 import { CATEGORIE, STATO_INFO } from "./types";
 import type { Segnalazione } from "./types";
 import { useD } from "@/shared/i18n/lingua";
@@ -81,11 +82,10 @@ export function MieSegnalazioni({ user }: { user: User }) {
       {items.map((s) => {
         const cat = CAT[s.categoria];
         const st = STATO_INFO[s.stato];
-        const url = fotoUrl(s.foto_path);
         const mappa = `https://www.google.com/maps?q=${s.lat},${s.lon}`;
         return (
           <article key={s.id} className="card segn-card">
-            {url && <img className="segn-foto" src={url} alt={td("Foto della segnalazione", "Foto della segnalazione")} loading="lazy" />}
+            <GalleriaMedia bucket="segnalazioni" id={s.id} fotoPath={s.foto_path} fotoExtra={s.foto_extra} videoPath={s.video_path} inAttesa={s.foto_in_attesa} alt={td("Foto della segnalazione", "Foto della segnalazione")} />
             <div className="segn-head">
               <span className="segn-cat">{cat?.icon} {cat ? td(cat.label, cat.label) : s.categoria}</span>
               <span className="segn-data">{quando(s.created_at)}</span>

@@ -1,4 +1,3 @@
-// TIER 1 — funziona ovunque con la propria chiave/coordinate.
 // Esempiopoli.city — Guardiano del peso delle foto su Storage (Edge Function, Deno), cron settimanale.
 //
 // PERCHÉ ESISTE. Le foto caricate dai cittadini vengono compresse nel browser prima dell'upload
@@ -30,7 +29,7 @@ const SECRET = Deno.env.get("MOD_SECRET")!;
 const TG_TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN");
 const TG_CHAT = Deno.env.get("TELEGRAM_ADMIN_CHAT_ID");
 
-const BUCKETS = ["segnalazioni", "animali", "eventi", "storia"];
+const BUCKETS = ["segnalazioni", "animali", "eventi", "storia", "segnalazioni-attesa", "animali-attesa", "eventi-attesa"];
 
 // Le foto compresse stanno sotto i 250 KB: 600 KB è già fuori scala senza rischio di falsi allarmi.
 // NB: il bucket `storia` riceve immagini dal bot Telegram, che non passano dalla compressione del

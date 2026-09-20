@@ -17,7 +17,8 @@ export const CATEGORIE: { id: Categoria; label: string; icon: string }[] = [
   { id: "altro", label: "Altro", icon: "📌" },
 ];
 
-export type Stato = "in_attesa" | "in_carico" | "pubblicata" | "rifiutata" | "risolta";
+// 'limbo' = fermato dal filtro parole (migration 0076): all'autore appare come un invio in verifica.
+export type Stato = "in_attesa" | "in_carico" | "pubblicata" | "rifiutata" | "risolta" | "limbo";
 
 /**
  * Il tono decide il colore dell'etichetta. Si passa dal CSS (`[data-tono]`) invece di scrivere
@@ -34,6 +35,7 @@ export const STATO_INFO: Record<Stato, { label: string; icon: string; tono: Tono
   pubblicata: { label: "Pubblicata", icon: "✅", tono: "verde", colore: "#1a7f37" },
   risolta: { label: "Risolta", icon: "🏁", tono: "petrolio", colore: "#0e7c7b" },
   rifiutata: { label: "Non approvata", icon: "✖️", tono: "rosso", colore: "#b3261e" },
+  limbo: { label: "In verifica", icon: "⏳", tono: "ambra", colore: "#9a6700" },
 };
 
 /** Gli stati che compaiono nella bacheca pubblica, nell'ordine in cui si susseguono. */
@@ -75,6 +77,11 @@ export interface Segnalazione {
   categoria: Categoria;
   descrizione: string | null;
   foto_path: string | null;
+  /** Foto ancora privata, in attesa di approvazione (solo in «Le mie segnalazioni»). */
+  foto_in_attesa?: boolean;
+  /** Foto in più (fino a 2) e video (migration 0084). */
+  foto_extra?: string[] | null;
+  video_path?: string | null;
   lat: number;
   lon: number;
   via: string | null;

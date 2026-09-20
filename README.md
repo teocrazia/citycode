@@ -35,11 +35,11 @@ Così appare l'app appena clonata, con i dati d'esempio di Esempiopoli:
 | Area | Sezioni |
 |---|---|
 | Servizi quotidiani | 🗑️ Rifiuti (calendario per zona + "dove lo butto?" + promemoria push) · 💊 Farmacie di turno · ☎️ Numeri utili · 🌦️ Meteo |
-| Partecipazione | 📍 Segnalazioni con moderazione via bot Telegram e bacheca pubblica · 🐾 Animali (adozioni/smarriti) · 💬 Feedback · 🗞️ Comunicati stampa di enti e associazioni · 📋 Regolamento da accettare prima di inviare, con sospensione degli account dal bot |
-| Mobilità | 🚦 Traffico in tempo reale (TomTom) con notifiche per fascia oraria · 🚆 Treni · 🚌 Autobus · 🔌 Colonnine EV · ⛽ Prezzi carburanti |
+| Partecipazione | 📍 Segnalazioni con moderazione via bot Telegram e bacheca pubblica, fino a 3 foto e un video (compresso sul telefono, privato fino all'approvazione) · 🐾 Animali (adozioni/smarriti) · 💬 Feedback · 🗞️ Comunicati stampa di enti e associazioni · 📋 Regolamento da accettare prima di inviare, con sospensione degli account dal bot |
+| Mobilità | 🚦 Traffico in tempo reale (TomTom) con notifiche per fascia oraria · 🚧 Traffico in città (incidenti, chiusure e lavori sulla mappa del comune, senza chiamate in più) · 🚆 Treni · 🚌 Autobus · 🔌 Colonnine EV · ⛽ Prezzi carburanti |
 | Vivere la città | 🎉 Eventi (proposte cittadine + aggregazione automatica) · 📰 News (aggregatore multi-fonte con dedup) · 🍽️ Ristoranti · 🎬 Cinema · 🏀 Sport · 🤝 Comunità |
 | Cultura | 🏛️ Guida turistica con POI e audioguida · 📜 Storia · 📚 Rassegne |
-| Infrastruttura | 👤 Account (Google), notifiche push, 8 lingue (IT/EN + AR/ZH/ES/RO/SQ/UK, RTL incluso), dark mode, offline, ricerca globale |
+| Infrastruttura | 🛠️ Pannello amministratore nell'app (coda, ricerca, moderazione) · 👤 Account (Google) con cancellazione completa, notifiche push, 8 lingue (IT/EN + AR/ZH/ES/RO/SQ/UK, RTL incluso), dark mode, offline, ricerca globale |
 
 ## Stack
 

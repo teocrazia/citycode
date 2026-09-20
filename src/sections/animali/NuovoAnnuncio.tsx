@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { SceltaMedia } from "@/shared/media/SceltaMedia";
 import type { User } from "@supabase/supabase-js";
 import { MapPicker } from "@/sections/segnalazioni/MapPicker";
 import { useD } from "@/shared/i18n/lingua";
@@ -31,14 +32,18 @@ export function NuovoAnnuncio({
   const [recapito, setRecapito] = useState("");
   const [facebook, setFacebook] = useState("");
   const [instagram, setInstagram] = useState("");
-  const [foto, setFoto] = useState<File | null>(null);
+  const [foto, setFoto] = useState<File[]>([]);
+  const [video, setVideo] = useState<File | null>(null);
+  const [videoInLavoro, setVideoInLavoro] = useState(false);
   const [stato, setStato] = useState<"idle" | "invio">("idle");
   const [errore, setErrore] = useState<string | null>(null);
   const [campoMancante, setCampoMancante] = useState<string | null>(null);
 
-  async function scegliPosizione(p: { lat: number; lon: number }) {
+  async function scegliPosizione(p: { lat: number; lon: number }, indirizzo?: string) {
     setPos(p);
     if (campoMancante === "campo-posizione") setCampoMancante(null);
+    // indirizzo scritto dall'utente: vale quello, non quello ricavato dalle coordinate
+    if (indirizzo) { setVia(indirizzo); return; }
     setVia("…");
     setVia((await indirizzoDaCoord(p.lat, p.lon)) ?? null);
   }
@@ -76,6 +81,7 @@ export function NuovoAnnuncio({
         facebook,
         instagram,
         foto,
+        video,
       });
       onInviato();
     } catch (e) {
@@ -144,13 +150,8 @@ export function NuovoAnnuncio({
         onChange={(e) => setDescrizione(e.target.value)}
       />
 
-      <label className="campo-label">{td("Foto (consigliata)", "Foto (consigliata)")}</label>
-      <input
-        type="file"
-        accept="image/*"
-        onChange={(e) => setFoto(e.target.files?.[0] ?? null)}
-      />
-      {foto && <p className="onb-hint">📎 {foto.name}</p>}
+      <label className="campo-label">{td("Foto e video (consigliati)", "Foto e video (consigliati)")}</label>
+      <SceltaMedia foto={foto} video={video} onFoto={setFoto} onVideo={setVideo} onOccupato={setVideoInLavoro} />
 
       <label className="campo-label">
         {td("Dove?", "Dove?")} <span className="campo-req">*</span>
@@ -216,10 +217,10 @@ export function NuovoAnnuncio({
       <button
         className="btn-primario"
         style={{ marginTop: 8, width: "100%", justifyContent: "center" }}
-        disabled={stato === "invio"}
+        disabled={stato === "invio" || videoInLavoro}
         onClick={invia}
       >
-        {stato === "invio" ? td("Invio…", "Invio…") : td("Pubblica annuncio", "Pubblica annuncio")}
+        {stato === "invio" ? td("Invio…", "Invio…") : videoInLavoro ? td("Attendi il video…", "Attendi il video…") : td("Pubblica annuncio", "Pubblica annuncio")}
       </button>
       <p className="rif-nota">
         {td("L'annuncio viene inviato e pubblicato dopo verifica.", "L'annuncio viene inviato e pubblicato dopo verifica.")}

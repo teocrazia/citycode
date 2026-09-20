@@ -5,6 +5,7 @@ import { isSupabaseConfigured, supabase } from "@/shared/supabase/client";
 import { useAuth, logout } from "@/shared/auth/useAuth";
 import { LoginPanel } from "@/shared/auth/LoginPanel";
 import { MieiEventiProposti } from "@/sections/eventi/MieiEventiProposti";
+import { useSonoAdmin } from "@/sections/admin/data";
 
 /**
  * Cancellazione account in-app (requisito store): chiama la EF account-delete con il token
@@ -38,8 +39,9 @@ function EliminaAccount() {
         <span className="segn-risposta-tit" style={{ color: "#b3261e" }}>⚠️ Azione definitiva</span>
         <p>
           Verranno eliminati per sempre il tuo accesso, le tue segnalazioni e annunci con le
-          relative foto, le preferenze e le iscrizioni alle notifiche. Gli eventi già pubblicati
-          restano, senza il collegamento a te.
+          relative foto, i tuoi suggerimenti, le proposte e i comunicati non ancora pubblicati, le
+          preferenze e le iscrizioni alle notifiche. Eventi, luoghi e comunicati già pubblicati
+          restano visibili, ma senza il tuo nome, i tuoi recapiti e il collegamento a te.
         </p>
         {fase === "errore" && <p style={{ color: "#b3261e" }}>Non ci sono riuscito, riprova tra poco.</p>}
         <div className="servizio-azioni" style={{ marginTop: 10 }}>
@@ -72,6 +74,7 @@ function EliminaAccount() {
  */
 export function AccountSection() {
   const { user, loading } = useAuth();
+  const admin = useSonoAdmin();
 
   if (!isSupabaseConfigured) {
     return (
@@ -105,6 +108,13 @@ export function AccountSection() {
         </p>
         <button className="btn-secondario" onClick={() => void logout()}>Esci</button>
       </section>
+
+      {admin && (
+        <section className="card servizio">
+          <p className="servizio-ind">Sei <strong>amministratore</strong>: moderazione, ricerca e account dall'app.</p>
+          <Link className="btn-primario" to="/admin">🛠️ Pannello admin</Link>
+        </section>
+      )}
 
       <h2 className="rif-sub">Le tue cose</h2>
       <section className="card servizio">

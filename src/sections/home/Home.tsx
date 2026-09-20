@@ -9,16 +9,28 @@ import { EmergenzaHome } from "./EmergenzaHome";
 import { MeteoAriaHome } from "./MeteoAriaHome";
 import { LimitazioniAriaHome } from "./LimitazioniAriaHome";
 import { WebcamHome } from "./WebcamHome";
+import { useSonoAdmin } from "@/sections/admin/data";
+import { RipristinaSottopancia, Sottopancia } from "./Sottopancia";
+import { BarraIncidenti } from "./BarraIncidenti";
+import { TrafficoCittaHome } from "./TrafficoCittaHome";
 
 /** Pulsante in alto a destra: "Accedi" se sloggato, ⚙️ impostazioni se loggato. */
 function AccountButton() {
   const { user, loading } = useAuth();
+  const admin = useSonoAdmin();
   const td = useD();
   if (loading) return null;
   return user ? (
+    <>
+    {admin && (
+      <Link to="/admin" className="home-account home-admin" aria-label="Pannello amministratore">
+        <span aria-hidden>🛠️</span>
+      </Link>
+    )}
     <Link to="/account" className="home-account" aria-label={td("Account e impostazioni", "Account e impostazioni")}>
       <span aria-hidden>⚙️</span>
     </Link>
+    </>
   ) : (
     <Link to="/account" className="home-account home-account-login" aria-label={td("Accedi", "Accedi")}>
       <span aria-hidden>👤</span> {td("Accedi", "Accedi")}
@@ -88,6 +100,9 @@ export function Home() {
 
       <EmergenzaHome />
 
+      <BarraIncidenti />
+      <Sottopancia />
+
       <RicercaGlobale />
 
       <CosaFareOggi />
@@ -96,6 +111,7 @@ export function Home() {
 
       <MeteoAriaHome />
       <LimitazioniAriaHome />
+      <TrafficoCittaHome />
       <WebcamHome />
 
       <HomeGriglia />
@@ -111,6 +127,7 @@ export function Home() {
         <p className="home-footer-links">
           <Link to="/feedback">💬 {td("Migliora l'app: bug o idee", "Migliora l'app: bug o idee")}</Link>
         </p>
+        <RipristinaSottopancia />
         <p className="home-footer-links">
           <Link to="/privacy">Privacy</Link> · <Link to="/cookie">Cookie</Link> · <Link to="/regolamento">Regolamento</Link>
         </p>

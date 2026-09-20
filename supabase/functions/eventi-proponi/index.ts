@@ -1,4 +1,3 @@
-// TIER 1 — funziona ovunque con la propria chiave/coordinate.
 // Esempiopoli.city — "Proponi un evento" (Edge Function, Deno). Endpoint PUBBLICO.
 //
 // Riceve dal sito un evento proposto da un cittadino, lo inserisce in public.eventi con
@@ -11,7 +10,8 @@
 // Endpoint pubblico (no x-mod-secret): lo chiama il browser. Deploy con "Verify JWT" OFF.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { rispostaInvioBloccato } from "../_shared/moderazione.ts";
+import { inLimbo, rispostaInvioBloccato, tastieraModerazione } from "../_shared/moderazione.ts";
+import { urlFirmato } from "../_shared/foto-attesa.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -65,7 +65,9 @@ Deno.serve(async (req) => {
   const descrizioneIn = clip(body.descrizione, 1200);
   const proposto_da = clip(body.proposto_da, 80);
   const inizio = clip(body.inizio, 40); // datetime-local
-  const image_url = clip(body.image_url, 400);
+  // Locandina: percorso nel bucket PRIVATO eventi-attesa (migration 0081). Un URL qualsiasi non si
+  // accetta più: la locandina diventa pubblica solo all'approvazione.
+  const image_path = clip(body.image_path, 200);
   const ingresso = body.ingresso === "pagamento" ? "pagamento" : body.ingresso === "gratuito" ? "gratuito" : null;
 
   // Campi obbligatori: titolo (nome), data, luogo, ingresso.
@@ -93,8 +95,8 @@ Deno.serve(async (req) => {
 
   const supa = createClient(SUPABASE_URL, SERVICE_KEY);
 
-  // Utente proponente dal token JWT (non spoofabile): serve per mostrargli l'evento + stato
-  // nell'area Account. Opzionale (non-breaking): se manca/scade, l'evento resta non collegato.
+  // Utente proponente dal token JWT (non spoofabile). OBBLIGATORIO da settembre 2026: senza un
+  // account non si possono applicare regolamento e sospensioni, quindi niente proposte anonime.
   let user_id: string | null = null;
   const authz = req.headers.get("Authorization");
   if (authz?.startsWith("Bearer ")) {
@@ -104,9 +106,11 @@ Deno.serve(async (req) => {
     } catch { /* token non valido → user_id resta null */ }
   }
 
-  // Account obbligatorio: senza, regolamento e sospensioni non si possono applicare.
   if (!user_id) {
     return Response.json({ ok: false, error: "Per proporre un evento devi aver effettuato l'accesso." }, { status: 401, headers: cors });
+  }
+  if (image_path && !new RegExp(`^${user_id}/[\\w.-]+$`).test(image_path)) {
+    return Response.json({ ok: false, error: "Locandina non valida: caricala di nuovo." }, { status: 400, headers: cors });
   }
 
   // Freno anti-flood: se la coda di moderazione è già piena, rifiuta (evita di gonfiare la tabella).
@@ -125,12 +129,13 @@ Deno.serve(async (req) => {
       inizio: inizioIso,
       fonte: "Segnalato dai cittadini",
       url: null,
-      image_url: image_url ?? null,
+      image_url: null,
+      image_attesa: image_path || null,
       stato: "in_attesa",
       proposto_da,
       user_id,
     })
-    .select("id")
+    .select("id,stato")
     .single();
 
   const bloccato = rispostaInvioBloccato(error, cors);
@@ -138,6 +143,9 @@ Deno.serve(async (req) => {
   if (error || !data) {
     return Response.json({ ok: false, error: error?.message ?? "Inserimento non riuscito." }, { status: 500, headers: cors });
   }
+
+  // Filtro parole (migration 0076): in limbo → niente Telegram, e all'utente la risposta di sempre.
+  if (inLimbo(data)) return Response.json({ ok: true }, { headers: cors });
 
   // Annuncio Telegram con i bottoni di moderazione (gestiti da segnalazioni-moderazione).
   const quando = inizioIso
@@ -150,15 +158,7 @@ Deno.serve(async (req) => {
     (luogo ? `Luogo: ${luogo}\n` : "") +
     (descrizione ? `Descrizione: ${descrizione}\n` : "") +
     (proposto_da ? `Proposto da: ${proposto_da}` : "");
-  const reply_markup = {
-    inline_keyboard: [
-      [
-        { text: "✅ Approva", callback_data: `ok:eventi:${data.id}` },
-        { text: "📘 Approva + FB", callback_data: `fb:eventi:${data.id}` },
-      ],
-      [{ text: "🚫 Rifiuta", callback_data: `no:eventi:${data.id}` }],
-    ],
-  };
+  const reply_markup = tastieraModerazione("eventi", data.id, { fb: true });
   // ⚠️ Telegram accetta al massimo 1024 caratteri di didascalia su una foto (contro i 4096 di un
   // messaggio di testo). Superata la soglia rifiuta l'invio — e prima questo codice non guardava
   // mai la risposta, quindi l'evento restava in attesa senza che nessuno lo sapesse: tre proposte
@@ -179,6 +179,9 @@ Deno.serve(async (req) => {
       return false;
     }
   }
+
+  // Il moderatore vede la locandina ancora privata tramite un link firmato a tempo.
+  const image_url = image_path ? await urlFirmato(supa, "eventi", image_path) : null;
 
   let notificato = false;
   if (image_url && testo.length <= CAPTION_MAX) {

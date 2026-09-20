@@ -19,7 +19,8 @@ export function iconaSpecie(specie: Specie | null | undefined): string {
   return SPECIE.find((s) => s.id === specie)?.icon ?? "🐾";
 }
 
-export type Stato = "in_attesa" | "in_carico" | "pubblicata" | "rifiutata" | "risolta";
+// 'limbo' = fermato dal filtro parole (migration 0076): all'autore appare come un invio in verifica.
+export type Stato = "in_attesa" | "in_carico" | "pubblicata" | "rifiutata" | "risolta" | "limbo";
 
 /** Etichetta, icona e colore per lo stato di un annuncio (vista "I miei annunci"). */
 export const STATO_INFO: Record<Stato, { label: string; icon: string; colore: string }> = {
@@ -28,6 +29,7 @@ export const STATO_INFO: Record<Stato, { label: string; icon: string; colore: st
   risolta: { label: "Risolto", icon: "🏁", colore: "#0e7c7b" },
   rifiutata: { label: "Non approvato", icon: "✖️", colore: "#b3261e" },
   in_carico: { label: "Preso in carico", icon: "📥", colore: "#4867a8" },
+  limbo: { label: "In verifica", icon: "⏳", colore: "#9a6700" },
 };
 
 export interface Animale {
@@ -36,6 +38,11 @@ export interface Animale {
   specie: Specie | null;
   descrizione: string | null;
   foto_path: string | null;
+  /** Foto ancora privata, in attesa di approvazione (solo in «I miei annunci»). */
+  foto_in_attesa?: boolean;
+  /** Foto in più (fino a 2) e video (migration 0084). */
+  foto_extra?: string[] | null;
+  video_path?: string | null;
   lat: number;
   lon: number;
   via: string | null;

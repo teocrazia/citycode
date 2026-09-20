@@ -41,7 +41,7 @@ let geminiIdx = 0;
 
 // tipo: "rss" feed nativo · "gnews" Google News RSS (per fonti senza feed proprio)
 // ⚠️ PLACEHOLDER: sostituisci con le fonti reali della tua città, stesso formato.
-// Su Vigevano.city la lista reale è: il feed WordPress del sito del Comune (ufficiale: true),
+// Su Esempiopoli.city la lista reale è: il feed WordPress del sito del Comune (ufficiale: true),
 // 6 testate locali/provinciali con feed RSS proprio, e 2 quotidiani senza feed dedicato
 // letti via ricerca Google News RSS ristretta al loro dominio (tipo: "gnews").
 const FEEDS = [
@@ -127,14 +127,78 @@ interface AiOut {
   titolo: string;
   riassunto: string;
   categoria: string | null;
+  scade_il: string | null;
 }
 
-async function riscrivi(titolo: string, testo: string): Promise<AiOut | null> {
+/** Data valida solo se è «oggi o dopo» rispetto al giorno della notizia e non oltre un anno. */
+function scadenzaValida(valore: unknown, riferimento: string | null): string | null {
+  const g = String(valore ?? "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(g)) return null;
+  const quando = Date.parse(`${g}T23:59:59Z`);
+  const base = riferimento ? Date.parse(riferimento) : Date.now();
+  if (!Number.isFinite(quando) || quando < base - 86400_000 || quando > base + 366 * 86400_000) return null;
+  return g;
+}
+
+const MESI = ["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"];
+// Parole che dicono «questo deve ancora succedere»: senza una di queste non si cerca la data,
+// per non far scadere la cronaca che cita un giorno futuro di passaggio.
+const ANNUNCIO = /(si terr|si riunir|si svolger|in programma|ospiter|appuntamento|convocazion|riunion|incontro|conferenza|assemblea|spettacol|concert|festival|rassegna|mostra|corso |laboratorio|gara |torneo|mercatino|fiera|sagra|apertur|chiusur|iscrizion|domande|bando|scadenz|entro il|fino al|dalle ore|si comincia|prender[aà] il via)/i;
+
+/**
+ * Data dell'annuncio letta dal testo, senza intelligenza artificiale: rete di sicurezza per quando
+ * Gemini è a quota esaurita (succede spesso sul piano gratuito) e per l'arretrato.
+ * Tiene la data PIÙ LONTANA tra quelle trovate (un «dal 17 al 20» dura fino al 20).
+ */
+function dataDaTesto(testo: string, riferimento: string | null): string | null {
+  if (!ANNUNCIO.test(testo)) return null;
+  const base = riferimento ? new Date(riferimento) : new Date();
+  const annoBase = base.getFullYear();
+  const re = new RegExp(`\\b(\\d{1,2})\\s*(?:°|º)?\\s+(${MESI.join("|")})(?:\\s+(\\d{4}))?`, "gi");
+  let trovata: string | null = null;
+  let soloInizio = true; // «dal 15 settembre» è una data di PARTENZA: da sola non fa scadere niente
+  for (const m of testo.matchAll(re)) {
+    const prima = testo.slice(Math.max(0, (m.index ?? 0) - 24), m.index ?? 0);
+    const inizio = /(a partire d(a|al|alle)|dal|dalle|da)\s*(luned[ìi]|marted[ìi]|mercoled[ìi]|gioved[ìi]|venerd[ìi]|sabato|domenica)?\s*$/i.test(prima);
+    const giorno = Number(m[1]);
+    const mese = MESI.indexOf(m[2].toLowerCase());
+    if (giorno < 1 || giorno > 31 || mese < 0) continue;
+    // Senza anno vale l'anno della notizia; si passa al successivo SOLO a cavallo di capodanno
+    // (una notizia di dicembre che parla di gennaio). Altrimenti «lo scorso 9 settembre»
+    // diventerebbe una scadenza tra un anno.
+    const anni = m[3]
+      ? [Number(m[3])]
+      : base.getMonth() >= 10 && mese <= 1 ? [annoBase, annoBase + 1] : [annoBase];
+    for (const anno of anni) {
+      const d = new Date(Date.UTC(anno, mese, giorno, 23, 59, 59));
+      const g = d.toISOString().slice(0, 10);
+      if (!scadenzaValida(g, riferimento)) continue;
+      if (!trovata || g > trovata) { trovata = g; soloInizio = inizio; }
+      else if (!inizio) soloInizio = false;
+      break;
+    }
+  }
+  return soloInizio ? null : trovata;
+}
+
+async function riscrivi(titolo: string, testo: string, pubblicato: string | null): Promise<AiOut | null> {
   if (!GEMINI_KEYS.length) return null;
+  const giorno = (pubblicato ?? new Date().toISOString()).slice(0, 10);
   const prompt =
     `Sei l'editor di un'app civica di Esempiopoli. Riscrivi questa notizia in italiano, ` +
     `in modo fattuale e neutrale, CON PAROLE TUE (non copiare frasi dall'originale). ` +
-    `Rispondi SOLO con JSON: {"titolo":"...","riassunto":"3-4 frasi","categoria":"cronaca|eventi|avvisi|sport|cultura"}.\n\n` +
+    `Rispondi SOLO con JSON: {"titolo":"...","riassunto":"3-4 frasi","categoria":"cronaca|eventi|avvisi|sport|cultura","scade_il":"AAAA-MM-GG oppure null"}.\n\n` +
+    `"scade_il" è l'ULTIMO giorno in cui la notizia serve ancora al lettore. Mettilo SEMPRE quando ` +
+    `il testo annuncia qualcosa che deve ancora succedere e ha una data: una riunione, un evento, ` +
+    `una manifestazione, uno spettacolo, una scadenza, una chiusura, un'apertura straordinaria. ` +
+    `Esempi: "la commissione si riunirà giovedì 17 settembre 2026" -> "2026-09-17"; ` +
+    `"festival da giovedì 17 a domenica 20 settembre" -> "2026-09-20"; ` +
+    `"domande entro il 3 ottobre" -> "2026-10-03"; ` +
+    `"mostra visitabile fino al 30 novembre" -> "2026-11-30". ` +
+    `Usa null SOLO per ciò che racconta fatti già accaduti o senza data: cronaca, arresti, ` +
+    `incidenti, bilanci, interviste, partite già giocate, decisioni già prese. ` +
+    `Risolvi le date relative ("sabato", "domani", "questo fine settimana") rispetto al giorno ` +
+    `di pubblicazione: ${giorno}. Rispondi con la data nel formato AAAA-MM-GG.\n\n` +
     `Titolo originale: ${titolo}\nTesto: ${testo.slice(0, 2500)}`;
   const body = JSON.stringify({
     contents: [{ parts: [{ text: prompt }] }],
@@ -167,6 +231,8 @@ async function riscrivi(titolo: string, testo: string): Promise<AiOut | null> {
         titolo: String(j.titolo),
         riassunto: String(j.riassunto),
         categoria: j.categoria ? String(j.categoria).toLowerCase() : null,
+          // Se l'AI non vede la data, ci prova il riconoscitore di date sul testo originale.
+        scade_il: scadenzaValida(j.scade_il, pubblicato) ?? dataDaTesto(`${titolo} ${testo}`, pubblicato),
       };
     } catch (e) {
       console.error("Gemini errore", e);
@@ -181,6 +247,30 @@ Deno.serve(async (req) => {
     return new Response("forbidden", { status: 401 });
   }
   const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
+
+  // Recupero dell'arretrato: «?scadenze=<n>» riguarda le notizie già in archivio senza `scade_il`
+  // e chiede a Gemini la data di cui parlano (migration 0086). Si lancia a mano, non dal cron.
+  const quante = Number(new URL(req.url).searchParams.get("scadenze") ?? 0);
+  if (quante > 0) {
+    const { data: righe } = await supabase
+      .from("news")
+      .select("id,titolo,riassunto,pubblicato_il")
+      .is("scade_il", null)
+      .order("pubblicato_il", { ascending: false })
+      .limit(Math.min(quante, 300));
+    let assegnate = 0, senzaData = 0;
+    const esempi: string[] = [];
+    for (const r of (righe ?? []) as { id: string; titolo: string; riassunto: string; pubblicato_il: string | null }[]) {
+      // Solo il riconoscitore di date: l'arretrato è già riscritto, e Gemini sul piano gratuito
+      // finisce la quota giornaliera prima di arrivare in fondo all'elenco.
+      const quando = dataDaTesto(`${r.titolo} ${r.riassunto ?? ""}`, r.pubblicato_il);
+      if (!quando) { senzaData++; if (esempi.length < 3) esempi.push(`no-data: ${r.titolo.slice(0, 40)}`); continue; }
+      await supabase.from("news").update({ scade_il: quando }).eq("id", r.id);
+      assegnate++;
+    }
+    return Response.json({ ok: true, esaminate: righe?.length ?? 0, assegnate, senzaData, esempi });
+  }
+
   const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_" });
 
   // 1) raccogli dai feed
@@ -222,8 +312,7 @@ Deno.serve(async (req) => {
         if (!pub || Date.parse(pub) < Date.now() - FRESCHEZZA_ORE * 3600 * 1000) continue;
         // immagine dal feed (le gnews/Google News non ne hanno)
         const img = f.tipo === "rss" ? estraiImg(it) : null;
-        // Solo notizie della città: le testate locali di solito coprono un territorio
-        // più ampio, quindi filtriamo per nome città nel titolo/descrizione.
+        // Solo notizie della città (nome + aggettivo degli abitanti): le testate coprono tutta la provincia.
         if (!f.ufficiale) {
           const blob = `${titolo} ${descr}`.toLowerCase();
           if (!blob.includes("esempiopoli")) continue;
@@ -268,7 +357,7 @@ Deno.serve(async (req) => {
   // 3) riscrivi + inserisci (in_attesa)
   const inseriti: { id: string; titolo: string; fonte: string }[] = [];
   for (const n of nuovi) {
-    const ai = await riscrivi(n.titolo, n.descr || n.titolo);
+    const ai = await riscrivi(n.titolo, n.descr || n.titolo, n.pub);
     const rec = {
       titolo: ai?.titolo || n.titolo,
       riassunto: ai?.riassunto || (n.descr ? n.descr.slice(0, 300) : n.titolo),
@@ -277,6 +366,7 @@ Deno.serve(async (req) => {
       url: n.link,
       image_url: n.img,
       pubblicato_il: n.pub,
+      scade_il: ai?.scade_il ?? dataDaTesto(`${n.titolo} ${n.descr ?? ""}`, n.pub),
       stato: "in_attesa",
     };
     const { data, error } = await supabase

@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { SceltaMedia } from "@/shared/media/SceltaMedia";
+import { useNavigate } from "react-router-dom";
 import type { User } from "@supabase/supabase-js";
 import { MapPicker } from "./MapPicker";
 import { indirizzoDaCoord, inviaSegnalazione } from "./data";
@@ -21,6 +23,7 @@ export function NuovaSegnalazione({
   onInviata: () => void;
 }) {
   const td = useD();
+  const navigate = useNavigate();
   const reg = useFlagRegolamento();
   const [categoria, setCategoria] = useState<Categoria | "">("");
   const [descrizione, setDescrizione] = useState("");
@@ -30,14 +33,18 @@ export function NuovaSegnalazione({
   const [recapito, setRecapito] = useState("");
   const [facebook, setFacebook] = useState("");
   const [instagram, setInstagram] = useState("");
-  const [foto, setFoto] = useState<File | null>(null);
+  const [foto, setFoto] = useState<File[]>([]);
+  const [video, setVideo] = useState<File | null>(null);
+  const [videoInLavoro, setVideoInLavoro] = useState(false);
   const [stato, setStato] = useState<"idle" | "invio">("idle");
   const [errore, setErrore] = useState<string | null>(null);
   const [campoMancante, setCampoMancante] = useState<string | null>(null);
 
-  async function scegliPosizione(p: { lat: number; lon: number }) {
+  async function scegliPosizione(p: { lat: number; lon: number }, indirizzo?: string) {
     setPos(p);
     if (campoMancante === "campo-posizione") setCampoMancante(null);
+    // indirizzo scritto dall'utente: vale quello, non quello ricavato dalle coordinate
+    if (indirizzo) { setVia(indirizzo); return; }
     setVia("…");
     setVia((await indirizzoDaCoord(p.lat, p.lon)) ?? null);
   }
@@ -75,6 +82,7 @@ export function NuovaSegnalazione({
         facebook,
         instagram,
         foto,
+        video,
       });
       onInviata();
     } catch (e) {
@@ -113,6 +121,13 @@ export function NuovaSegnalazione({
             {td(c.label, c.label)}
           </button>
         ))}
+        {/* Non è una categoria: chi cerca "animali" qui viene portato all'annuncio nella sezione
+            dedicata, che ha i campi giusti (specie, smarrito/ritrovato/adozione) e la sua bacheca. */}
+        <button className="cat-btn cat-btn-rimando" onClick={() => navigate("/animali?vista=pubblica")}>
+          <span className="cat-ic" aria-hidden>🐾</span>
+          {td("Animali smarriti, ritrovati o in adozione", "Animali smarriti, ritrovati o in adozione")}
+          <span className="cat-freccia" aria-hidden>→</span>
+        </button>
       </div>
 
       <label className="campo-label">
@@ -130,23 +145,18 @@ export function NuovaSegnalazione({
         }}
       />
 
-      <label className="campo-label">{td("Foto (facoltativa)", "Foto (facoltativa)")}</label>
+      <label className="campo-label">{td("Foto e video (facoltativi)", "Foto e video (facoltativi)")}</label>
       <div className="foto-privacy-banner">
         <span className="foto-privacy-icon" aria-hidden>🚫</span>
         <div>
           <strong>{td("Niente volti né targhe.", "Niente volti né targhe.")}</strong>{" "}
           {td(
-            "Per rispetto della privacy, prima di scattare o scegliere la foto assicurati che non si vedano persone riconoscibili o targhe leggibili: le foto che le contengono non verranno pubblicate.",
-            "Per rispetto della privacy, prima di scattare o scegliere la foto assicurati che non si vedano persone riconoscibili o targhe leggibili: le foto che le contengono non verranno pubblicate.",
+            "Per rispetto della privacy, prima di scattare foto o girare video assicurati che non si vedano persone riconoscibili o targhe leggibili: i contenuti che le mostrano non verranno pubblicati.",
+            "Per rispetto della privacy, prima di scattare foto o girare video assicurati che non si vedano persone riconoscibili o targhe leggibili: i contenuti che le mostrano non verranno pubblicati.",
           )}
         </div>
       </div>
-      <input
-        type="file"
-        accept="image/*"
-        onChange={(e) => setFoto(e.target.files?.[0] ?? null)}
-      />
-      {foto && <p className="onb-hint">📎 {foto.name}</p>}
+      <SceltaMedia foto={foto} video={video} onFoto={setFoto} onVideo={setVideo} onOccupato={setVideoInLavoro} />
 
       <label className="campo-label">
         {td("Dove?", "Dove?")} <span className="campo-req">*</span>
@@ -218,10 +228,10 @@ export function NuovaSegnalazione({
       <button
         className="btn-primario"
         style={{ marginTop: 8, width: "100%", justifyContent: "center" }}
-        disabled={stato === "invio"}
+        disabled={stato === "invio" || videoInLavoro}
         onClick={invia}
       >
-        {stato === "invio" ? td("Invio…", "Invio…") : td("Invia segnalazione", "Invia segnalazione")}
+        {stato === "invio" ? td("Invio…", "Invio…") : videoInLavoro ? td("Attendi il video…", "Attendi il video…") : td("Invia segnalazione", "Invia segnalazione")}
       </button>
       <p className="rif-nota">
         {td("La segnalazione viene inviata e pubblicata dopo verifica.", "La segnalazione viene inviata e pubblicata dopo verifica.")}

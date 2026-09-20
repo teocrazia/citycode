@@ -1,4 +1,3 @@
-// TIER 1 — funziona ovunque con la propria chiave/coordinate.
 // Esempiopoli.city — iscrizione/disiscrizione alle notifiche push (Edge Function, Deno). PUBBLICA.
 //
 // Il browser non scrive più direttamente le tabelle (la anon key `sb_publishable` non passa l'RLS
@@ -54,19 +53,32 @@ function chiaviValide(p256dh: unknown, auth: unknown): boolean {
 // Il contatore sta nel DATABASE (`push_freno`, migration 0073) e non in memoria: su questa
 // piattaforma ogni richiesta può capitare su un isolate diverso, e infatti 24 chiamate di fila
 // non incrementavano mai lo stesso contatore in RAM. L'IP non viene mai scritto in chiaro (la
-// funzione SQL ne salva l'md5). Se il contatore non è disponibile si LASCIA PASSARE: un cittadino
-// che attiva i promemoria non deve fallire perché una tabella di servizio ha un problema — la
-// difesa che conta è comunque l'elenco dei servizi di push qui sopra.
+// funzione SQL ne salva l'md5).
+// Se il contatore non risponde: le ISCRIZIONI si rifiutano (un guasto non deve aprire iscrizioni
+// illimitate), le DISISCRIZIONI passano (chi vuole smettere di ricevere notifiche deve poterlo fare
+// sempre). VERIFICA-SICUREZZA S5.
 const MAX_AL_MINUTO = 20;
 
-async function troppiTentativi(supa: any, ip: string): Promise<boolean> {
+async function troppiTentativi(supa: any, ip: string): Promise<boolean | null> {
   try {
     const { data, error } = await supa.rpc("push_freno_conta", { p_ip: ip });
-    if (error) return false;
-    return typeof data === "number" && data > MAX_AL_MINUTO;
+    if (error || typeof data !== "number") return null;
+    return data > MAX_AL_MINUTO;
   } catch {
-    return false;
+    return null;
   }
+}
+
+/**
+ * Chi può modificare o cancellare un'iscrizione già esistente: solo chi presenta la stessa chiave
+ * `auth` della PushSubscription, che conosce soltanto il browser iscritto. Prima bastava conoscere
+ * l'endpoint per disiscrivere qualcun altro o cambiargli le fasce orarie.
+ */
+async function chiaveCorrisponde(supa: any, tabella: string, endpoint: string, auth: unknown): Promise<boolean> {
+  const { data } = await supa.from(tabella).select("auth").eq("endpoint", endpoint).limit(1);
+  const righe = (data ?? []) as { auth: string }[];
+  if (!righe.length) return true;                 // niente da proteggere
+  return typeof auth === "string" && righe.some((r) => r.auth === auth);
 }
 
 Deno.serve(async (req) => {
@@ -74,13 +86,23 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("method not allowed", { status: 405, headers: cors });
 
   const supa = createClient(SUPABASE_URL, SERVICE_KEY);
-  const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "ignoto";
-  if (await troppiTentativi(supa, ip)) {
-    return Response.json({ ok: false, error: "Troppe richieste, riprova tra un minuto." }, { status: 429, headers: cors });
-  }
+  // L'IP del client lo scrive Cloudflare in cf-connecting-ip e non si può falsificare (verificato il
+  // 17/09/2026: una richiesta con quell'intestazione finta viene respinta). La prima voce di
+  // x-forwarded-for invece la può mandare il client: resta solo come ripiego.
+  const ip = req.headers.get("cf-connecting-ip")?.trim()
+    || (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim()
+    || "ignoto";
 
   let b: any = {};
   try { b = await req.json(); } catch { /* vuoto */ }
+
+  const freno = await troppiTentativi(supa, ip);
+  if (freno === true) {
+    return Response.json({ ok: false, error: "Troppe richieste, riprova tra un minuto." }, { status: 429, headers: cors });
+  }
+  if (freno === null && b?.op !== "off") {
+    return Response.json({ ok: false, error: "Servizio momentaneamente non disponibile, riprova tra poco." }, { status: 503, headers: cors });
+  }
 
   const tipo = b.tipo === "rifiuti" ? "rifiuti"
     : b.tipo === "traffico" ? "traffico"
@@ -102,6 +124,13 @@ Deno.serve(async (req) => {
     return Response.json({ ok: false, error: "Chiavi di notifica non valide." }, { status: 400, headers: cors });
   }
 
+  // Modifiche e cancellazioni di un'iscrizione esistente: servono le chiavi del browser iscritto.
+  // Vale anche per «on», che sovrascriverebbe le chiavi di chi è già iscritto con quell'endpoint.
+  const tabella = { rifiuti: "push_iscrizioni", traffico: "traffico_iscrizioni", allerte: "allerte_iscrizioni", treni: "treni_iscrizioni", segnalazioni: null }[tipo];
+  if (tabella && !(await chiaveCorrisponde(supa, tabella, endpoint, b.auth))) {
+    return Response.json({ ok: false, error: "Iscrizione non modificabile da questo dispositivo. Aggiorna l'app e riprova." }, { status: 403, headers: cors });
+  }
+
   try {
     if (tipo === "segnalazioni") {
       // Notifiche sui cambi di stato delle PROPRIE segnalazioni/annunci: l'iscrizione va legata
@@ -121,7 +150,7 @@ Deno.serve(async (req) => {
         if (error) throw error;
       }
     } else if (tipo === "allerte") {
-      // Allerte Protezione Civile per la zona della città: iscrizione per device (endpoint).
+      // Allerte Protezione Civile per la zona di Esempiopoli: iscrizione per device (endpoint).
       if (op === "off") {
         await supa.from("allerte_iscrizioni").delete().eq("endpoint", endpoint);
       } else {
@@ -136,8 +165,6 @@ Deno.serve(async (req) => {
       } else {
         const stazione = typeof b.stazione === "string" ? b.stazione : null;
         if (!stazione) return Response.json({ ok: false, error: "stazione mancante" }, { status: 400, headers: cors });
-        // ⬅️ etichette direzione della TUA linea (capoluogo / capolinea opposto): devono
-        // combaciare con quelle usate dal client e da treni-realtime.
         const direzione = b.direzione === "milano" || b.direzione === "mortara" ? b.direzione : null;
         const fasce = Array.isArray(b.fasce)
           ? (b.fasce as unknown[]).filter((x): x is string => typeof x === "string")

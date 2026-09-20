@@ -1,9 +1,6 @@
-// TIER 1 — funziona ovunque con la propria chiave/coordinate.
 // Esempiopoli.city — Traffico SP (Edge Function, Deno), cron ~ogni 15 min.
 //
-// Ogni tratta ha più SEGMENTI nominati (es. Esempiopoli→Comune vicino). Le tratte e i loro
-// punti/percorsi vivono nella tabella `traffico` del DB: qui non c'è nulla di specifico della
-// città. Per ogni segmento si
+// Ogni tratta ha più SEGMENTI nominati (es. Esempiopoli→Abbiategrasso). Per ogni segmento si
 // interroga TomTom Flow sui suoi punti (stato = media, così un punto lento non marca tutto) e si
 // assegnano gli incidenti vicini (≤0.8 km, "sul percorso"). Si salva lo stato di ogni segmento
 // (barra in app) e lo stato complessivo = peggiore. Notifiche (push iscritti + avviso Telegram
@@ -15,6 +12,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
+import { aggiornaCitta, BBOX_COMUNE, type IncidenteCitta } from "./citta.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -23,7 +21,7 @@ const TOMTOM_KEY = Deno.env.get("TOMTOM_KEY")!;
 const VAPID_PUBLIC = Deno.env.get("VAPID_PUBLIC")!;
 const VAPID_PRIVATE = Deno.env.get("VAPID_PRIVATE")!;
 const VAPID_SUBJECT = Deno.env.get("VAPID_SUBJECT") || "mailto:info@esempiopoli.city";
-// Bot DEDICATO al traffico se configurato (TRAFFICO_BOT_TOKEN), altrimenti il bot principale.
+// Bot DEDICATO al traffico se configurato (@vigetraffico_bot), altrimenti il bot principale.
 const TG_TOKEN = Deno.env.get("TRAFFICO_BOT_TOKEN") ?? Deno.env.get("TELEGRAM_BOT_TOKEN");
 const TG_CHAT = Deno.env.get("TELEGRAM_ADMIN_CHAT_ID");
 
@@ -70,8 +68,8 @@ function distKm(a: Punto, b: Punto): number {
 // Quanto un incidente può distare per essere considerato "su questa strada".
 // 70 m dalla polilinea. Misurato sugli incidenti veri del 27/07/2026, la distribuzione ha un
 // salto netto: quelli davvero sul percorso stanno a 1, 11, 14, 38, 53, 56 m; poi si passa a 94 m
-// (una residenziale parallela alla provinciale), 149 m (una via di un comune vicino),
-// fino a quasi 2 km (una statale di un altro paese). La soglia sta in quel vuoto: più larga e si
+// (una residenziale del Quartiere Zingone, parallela alla SP494), 149 m (Via Cilea a Trezzano),
+// fino a 1.977 m (la SS596 vicino a Garlasco). La soglia sta in quel vuoto: più larga e si
 // pescano le parallele e le complanari, che in area urbana sono ovunque.
 const RAGGIO_PERCORSO = 0.07;
 // Fallback per i segmenti senza polilinea (le uscite della tangenziale, definite da un solo
@@ -110,7 +108,7 @@ async function flow(p: Punto): Promise<{ ratio: number; chiusa: boolean } | null
   } catch { return null; }
 }
 
-interface Incidente { punto: Punto; critico: boolean; lavori: boolean; testo: string | null; da: string | null; a: string | null }
+interface Incidente extends IncidenteCitta { punto: Punto; critico: boolean; lavori: boolean; testo: string | null; da: string | null; a: string | null }
 
 /** Esito dell'ultima chiamata incidenti a TomTom: lo espone la diagnostica `?incidenti=1`. */
 let diagnosticaTomTom = "";
@@ -120,6 +118,10 @@ let incidentiRifiutati = false;
 async function tuttiIncidenti(bbox: string): Promise<Incidente[]> {
   // `from` e `to` sono la descrizione testuale che TomTom dà del tratto interessato (di solito due
   // strade o due svincoli): è il modo più preciso di dire DOVE, e viene da chi il dato lo rileva.
+  // Per il traffico in città servono anche id, orari, ritardo e sigla della strada.
+  const completi = encodeURIComponent(
+    "{incidents{geometry{type,coordinates},properties{id,iconCategory,magnitudeOfDelay,events{description},from,to,startTime,endTime,delay,length,roadNumbers}}}",
+  );
   const fields = encodeURIComponent(
     "{incidents{geometry{type,coordinates},properties{iconCategory,magnitudeOfDelay,events{description},from,to}}}",
   );
@@ -134,9 +136,15 @@ async function tuttiIncidenti(bbox: string): Promise<Incidente[]> {
       `?bbox=${bbox}&fields=${f}&language=it-IT&timeValidityFilter=present&key=${TOMTOM_KEY}`);
   incidentiRifiutati = false;
   try {
-    let r = await chiama(fields);
-    diagnosticaTomTom = `esteso:${r.status}`;
-    if (!r.ok) {
+    let r = await chiama(completi);
+    diagnosticaTomTom = `completo:${r.status}`;
+    // 400 = espressione dei campi rifiutata: si riprova con quella in produzione da mesi. Su un
+    // 403 (credito finito, chiave) non si insiste: ogni tentativo in più consuma quota.
+    if (r.status === 400) {
+      r = await chiama(fields);
+      diagnosticaTomTom += ` esteso:${r.status}`;
+    }
+    if (r.status === 400) {
       r = await chiama(minimi);
       diagnosticaTomTom += ` minimi:${r.status}`;
     }
@@ -152,8 +160,10 @@ async function tuttiIncidenti(bbox: string): Promise<Incidente[]> {
       const p = e.properties ?? {};
       const cat = Number(p.iconCategory);
       const c = e.geometry?.coordinates;
-      const coord = Array.isArray(c?.[0]) ? c[0] : c;
+      const linea = Array.isArray(c?.[0]);
+      const coord = linea ? c[0] : c;
       const punto: Punto = coord ? [coord[1], coord[0]] : [0, 0];
+      const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
       // "critico" = incidente (1), strada chiusa (8), allagamento (11), veicolo in avaria (14).
       // NON il ritardo elevato (mag>=3): marcherebbe critico anche ingorghi/lavori/code → spam.
       // "lavori" = cantiere (9) o corsia chiusa (7): impatta il traffico ma la strada resta
@@ -165,6 +175,15 @@ async function tuttiIncidenti(bbox: string): Promise<Incidente[]> {
         testo: p.events?.[0]?.description ?? null,
         da: typeof p.from === "string" && p.from.trim() ? p.from.trim() : null,
         a: typeof p.to === "string" && p.to.trim() ? p.to.trim() : null,
+        id: typeof p.id === "string" ? p.id : null,
+        categoria: Number.isFinite(cat) ? cat : null,
+        geometria: linea ? (c as number[][]).map((q) => [q[1], q[0]] as Punto) : null,
+        inizio: typeof p.startTime === "string" ? p.startTime : null,
+        fine: typeof p.endTime === "string" ? p.endTime : null,
+        ritardo: num(p.delay),
+        lunghezza: num(p.length) != null ? Math.round(p.length) : null,
+        magnitudo: num(p.magnitudeOfDelay),
+        strada: Array.isArray(p.roadNumbers) && p.roadNumbers.length ? p.roadNumbers.join(", ") : null,
       };
     });
   } catch { return []; }
@@ -177,7 +196,7 @@ async function tg(method: string, payload: unknown) {
   });
 }
 
-/** Località più vicina a delle coordinate (reverse-geocoding Nominatim, best-effort). Es. "Via X, Esempiopoli". */
+/** Località più vicina a delle coordinate (reverse-geocoding Nominatim, best-effort). Es. "Via X, Abbiategrasso". */
 /**
  * Indirizzo del punto dell'evento (reverse-geocoding Nominatim, best-effort).
  *
@@ -185,7 +204,7 @@ async function tg(method: string, payload: unknown) {
  * c'è, mentre lo zoom 16 usato prima si fermava di norma alla via e al quartiere. Su una strada
  * extraurbana il civico non esiste comunque, quindi il chiamante sa se ha in mano un indirizzo
  * vero (`preciso`) oppure un riferimento approssimativo, e può scriverlo in modo onesto:
- * «📍 Via Esempio 226, Esempiopoli» contro «📍 vicino a Strada Provinciale, Comune vicino».
+ * «📍 Via Giulio Natta 226, Milano» contro «📍 vicino a Strada Provinciale 494, Abbiategrasso».
  * Si geocodifica una volta sola per evento (il risultato resta nel segmento finché il punto non
  * cambia), quindi la richiesta in più non pesa su Nominatim.
  */
@@ -252,8 +271,29 @@ const QUOTA_MESE_FLOW = Number(Deno.env.get("TOMTOM_QUOTA_MESE_FLOW") ?? 20000);
 // 30 minuti nel resto della giornata; nel weekend 30 minuti sempre.
 //   feriale = 7h × 6 + 17h × 2 = 76 letture · weekend = 48 letture
 //   mese tipo = 21 × 76 + 10 × 48 ≈ 2.076 letture, sotto le 2.500 con margine.
-// Il flusso ha un credito suo (20.000/mese) e continua con la sua cadenza per tratta.
+// Il flusso ha un credito suo (20.000/mese) e la sua cadenza: vedi moltiplicatoreFlow().
 const CHIAVE_INCIDENTI = "traffico_incidenti"; // ultima lettura + incidenti sul percorso
+
+/**
+ * Il FLUSSO ha un credito suo di 20.000 letture al mese, ma ad agosto 2026 ne consumava ~29.000: dal
+ * 19-20 del mese `flow()` tornava null e code e rallentamenti sulle tratte restavano fermi fino al 1°.
+ * Cadenza per fascia oraria, moltiplicando `flow_ogni_min` di ogni tratta:
+ *   notte 00-06 → nessuna lettura (resta l'ultima; le chiusure arrivano comunque dagli incidenti)
+ *   feriali 7-10 e 16-20 → ×1 (Milano/Pavia 30 min, altre 60)
+ *   resto del giorno e weekend → ×2 (Milano/Pavia 60 min, altre 120)
+ * Stima sui consumi reali: ~550 letture nei feriali, ~400 nel weekend, ~15.000 al mese.
+ */
+function moltiplicatoreFlow(): number | null {
+  const adesso = new Date();
+  const ora = Number(
+    new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Rome", hour: "2-digit", hour12: false }).format(adesso),
+  );
+  if (ora < 6) return null;
+  const giorno = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Rome", weekday: "short" }).format(adesso);
+  const weekend = giorno === "Sat" || giorno === "Sun";
+  const punta = (ora >= 7 && ora < 10) || (ora >= 16 && ora < 20);
+  return !weekend && punta ? 1 : 2;
+}
 
 function minutiTraLetture(): number {
   const adesso = new Date();
@@ -325,9 +365,11 @@ Deno.serve(async (req) => {
   const allPts = tratte.flatMap((t) => (t.segmenti ?? []).flatMap((s) => s.punti));
   const lats = allPts.map((p) => p[0]), lngs = allPts.map((p) => p[1]);
   const m = 0.02;
-  const bbox = `${Math.min(...lngs) - m},${Math.min(...lats) - m},${Math.max(...lngs) + m},${Math.max(...lats) + m}`;
+  // Il riquadro contiene sempre tutto il comune: serve al traffico in città (citta.ts).
+  const bbox = `${Math.min(...lngs, BBOX_COMUNE[0]) - m},${Math.min(...lats, BBOX_COMUNE[1]) - m},` +
+    `${Math.max(...lngs, BBOX_COMUNE[2]) + m},${Math.max(...lats, BBOX_COMUNE[3]) + m}`;
   // `?bbox=` serve a guardare gli incidenti di UN'ALTRA zona (è così che il 24/08 si è scoperto
-  // che TomTom rifiutava le chiamate: nel riquadro della città non c'era nulla e lo zero sembrava
+  // che TomTom rifiutava le chiamate: nel riquadro di Esempiopoli non c'era nulla e lo zero sembrava
   // normale). Vale SOLO insieme a `?incidenti=1`, che è di sola lettura: se agisse anche sul giro
   // normale, un riquadro sbagliato assegnerebbe incidenti altrui alle nostre tratte e farebbe
   // partire notifiche vere. Un interruttore di collaudo non deve poter raggiungere i cittadini.
@@ -372,6 +414,18 @@ Deno.serve(async (req) => {
       chiave: CHIAVE_INCIDENTI,
       valore: { at: ora, okAt: incidentiRifiutati ? (cache?.okAt ?? null) : ora, lista: utili },
     });
+  }
+
+  // Traffico in città: solo con una lettura VERA e riuscita. Con la lista riusata dalla cache o
+  // con TomTom che rifiuta si lascia tutto com'è, altrimenti gli eventi in corso risulterebbero
+  // conclusi e poi ricomparirebbero, con avvisi Telegram doppi.
+  let citta: Awaited<ReturnType<typeof aggiornaCitta>> | null = null;
+  if (leggoIncidenti && !soloDiagnostica && !incidentiRifiutati) {
+    try {
+      citta = await aggiornaCitta(supa, incidenti, { localita: localitaVicina, tg, chat: TG_CHAT });
+    } catch (e) {
+      console.error("traffico in città:", e);
+    }
   }
 
   // TomTom ha detto di no (credito esaurito, prodotto non abilitato, chiave revocata): da questo
@@ -445,6 +499,7 @@ Deno.serve(async (req) => {
 
   let push = 0;
   let flowRinfrescati = 0;
+  const moltiplicatore = moltiplicatoreFlow();
   for (const t of tratte) {
     const stati: StatoSeg[] = [];
     let incidenteTratta = false;
@@ -453,10 +508,11 @@ Deno.serve(async (req) => {
     // termini di chiamate TomTom. Gli incidenti, che sono quelli che generano le notifiche, si
     // rileggono invece a ogni giro perché costano una richiesta sola per tutti.
     // Senza la migration 0067 `flow_ogni_min` è undefined: si rinfresca sempre, come prima.
+    // In più la cadenza per fascia oraria (moltiplicatoreFlow): di notte il flusso non si legge.
     const ogniMin = t.flow_ogni_min;
-    const scaduto = ogniMin == null
+    const scaduto = moltiplicatore !== null && (ogniMin == null
       || !t.flow_agg_at
-      || (Date.now() - Date.parse(t.flow_agg_at)) >= ogniMin * 60_000;
+      || (Date.now() - Date.parse(t.flow_agg_at)) >= ogniMin * moltiplicatore * 60_000);
     const precedenti = new Map((t.stato_segmenti ?? []).map((s) => [s.nome, s]));
     if (scaduto) flowRinfrescati++;
 
@@ -663,5 +719,6 @@ Deno.serve(async (req) => {
     ok: true, tratte: tratte.length, incidenti: incidenti.length, push,
     flowRinfrescati, chiamateFlow: cacheFlow.size,   // per tenere d'occhio la quota TomTom
     incidentiLetti: leggoIncidenti, prossimaLetturaOgniMin: ogniMin,
+    tomtom: leggoIncidenti ? diagnosticaTomTom : null, citta,
   });
 });

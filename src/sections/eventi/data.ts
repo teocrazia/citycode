@@ -109,7 +109,8 @@ export async function proponiEvento(userId: string, p: PropostaEvento): Promise<
   if (!r.ok || !d.ok) throw new Error(d.error ?? "Invio non riuscito.");
 }
 
-export type StatoProposta = "in_attesa" | "pubblicato" | "rifiutato";
+// 'limbo' = fermato dalla moderazione preventiva: all'autore appare come un invio in verifica.
+export type StatoProposta = "in_attesa" | "pubblicato" | "rifiutato" | "limbo";
 
 export interface MioEvento {
   id: string;
@@ -118,6 +119,8 @@ export interface MioEvento {
   inizio: string | null;
   stato: StatoProposta;
   image_url: string | null;
+  /** Locandina ancora privata finché l'evento non è approvato. */
+  image_attesa: string | null;
   created_at: string;
 }
 
@@ -126,7 +129,7 @@ export async function getMieiEventi(userId: string): Promise<MioEvento[]> {
   if (!supabase) return [];
   const { data, error } = await supabase
     .from("eventi")
-    .select("id,titolo,luogo,inizio,stato,image_url,created_at")
+    .select("id,titolo,luogo,inizio,stato,image_url,image_attesa,created_at")
     .eq("user_id", userId)
     .order("created_at", { ascending: false })
     .limit(50);

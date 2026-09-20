@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { SkeletonLista } from "@/shared/ui/Skeleton";
 import { Link, useParams } from "react-router-dom";
-import { fotoUrl, getSegnalazione } from "./data";
+import { getSegnalazione } from "./data";
+import { GalleriaMedia } from "@/shared/media/GalleriaMedia";
 import { CATEGORIE, etichettaStato } from "./types";
 import type { Segnalazione } from "./types";
 import { useD } from "@/shared/i18n/lingua";
@@ -50,7 +51,6 @@ export function SegnalazioneDettaglio() {
   }
 
   const cat = CAT[item.categoria];
-  const url = fotoUrl(item.foto_path);
   const mappa = `https://www.google.com/maps?q=${item.lat},${item.lon}`;
 
   return (
@@ -59,7 +59,7 @@ export function SegnalazioneDettaglio() {
         ← {td("Segnalazioni", "Segnalazioni")}
       </Link>
       <article className="card segn-card">
-        {url && <img className="segn-foto" src={url} alt={td("Foto della segnalazione", "Foto della segnalazione")} loading="lazy" />}
+        <GalleriaMedia bucket="segnalazioni" id={item.id} fotoPath={item.foto_path} fotoExtra={item.foto_extra} videoPath={item.video_path} alt={td("Foto della segnalazione", "Foto della segnalazione")} />
         <div className="segn-head">
           <span className="segn-cat">{cat?.icon} {cat ? td(cat.label, cat.label) : item.categoria}</span>
           <span className="segn-data">{quando(item.created_at)}</span>

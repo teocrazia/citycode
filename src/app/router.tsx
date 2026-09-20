@@ -23,6 +23,8 @@ const MappaSection = pigra(() => import("@/sections/mappa/MappaSection"), "Mappa
 const NewsSection = pigra(() => import("@/sections/news/NewsSection"), "NewsSection");
 const EventiSection = pigra(() => import("@/sections/eventi/EventiSection"), "EventiSection");
 const TrafficoSection = pigra(() => import("@/sections/traffico/TrafficoSection"), "TrafficoSection");
+const TrafficoCittaSection = pigra(() => import("@/sections/traffico-citta/TrafficoCittaSection"), "TrafficoCittaSection");
+const AdminSection = pigra(() => import("@/sections/admin/AdminSection"), "AdminSection");
 const TreniSection = pigra(() => import("@/sections/treni/TreniSection"), "TreniSection");
 const GuidaSection = pigra(() => import("@/sections/guida/GuidaSection"), "GuidaSection");
 const ComunitaSection = pigra(() => import("@/sections/comunita/ComunitaSection"), "ComunitaSection");
@@ -72,6 +74,8 @@ export const router = createBrowserRouter(
         { path: "news", element: <NewsSection /> },
         { path: "eventi", element: <EventiSection /> },
         { path: "traffico", element: <TrafficoSection /> },
+        { path: "traffico-citta", element: <TrafficoCittaSection /> },
+        { path: "admin", element: <AdminSection /> },
         { path: "farmacie", element: <FarmacieSection /> },
         { path: "numeri", element: <NumeriSection /> },
         { path: "account", element: <AccountSection /> },

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { SkeletonLista } from "@/shared/ui/Skeleton";
 import { ErroreRete } from "@/shared/ui/ErroreRete";
-import { fotoUrl, getPubblicate } from "./data";
+import { getPubblicate } from "./data";
+import { GalleriaMedia } from "@/shared/media/GalleriaMedia";
 import { CATEGORIE, STATI_BACHECA, STATO_BACHECA, statoBacheca } from "./types";
 import type { Segnalazione, StatoBacheca } from "./types";
 import { MappaSegnalazioni } from "./MappaSegnalazioni";
@@ -125,12 +126,11 @@ export function Bacheca() {
       {tab === "lista" &&
         mostrati.map((s) => {
         const cat = CAT[s.categoria];
-        const url = fotoUrl(s.foto_path);
         const mappa = `https://www.google.com/maps?q=${s.lat},${s.lon}`;
         const st = STATO_BACHECA[statoBacheca(s.stato)];
         return (
           <article key={s.id} className="card segn-card">
-            {url && <img className="segn-foto" src={url} alt={td("Foto della segnalazione", "Foto della segnalazione")} loading="lazy" />}
+            <GalleriaMedia bucket="segnalazioni" id={s.id} fotoPath={s.foto_path} fotoExtra={s.foto_extra} videoPath={s.video_path} alt={td("Foto della segnalazione", "Foto della segnalazione")} />
             <div className="segn-head">
               <span className="segn-cat">
                 {cat?.icon} {cat ? td(cat.label, cat.label) : s.categoria}

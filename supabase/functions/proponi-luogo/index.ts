@@ -1,4 +1,3 @@
-// TIER 1 — funziona ovunque con la propria chiave/coordinate.
 // Esempiopoli.city — "Segnala una società sportiva / un'associazione" (Edge Function, Deno). PUBBLICO.
 //
 // Flusso come gli eventi: inserisce la proposta in public.luoghi_proposti (stato 'in_attesa'),
@@ -10,7 +9,7 @@
 // Endpoint pubblico (no x-mod-secret): lo chiama il browser. Deploy con "Verify JWT" OFF.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { rispostaInvioBloccato } from "../_shared/moderazione.ts";
+import { inLimbo, rispostaInvioBloccato, tastieraModerazione } from "../_shared/moderazione.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -26,20 +25,19 @@ const cors = {
 
 const clip = (s: unknown, n: number) => (typeof s === "string" && s.trim() ? s.trim().slice(0, n) : null);
 
-/** Geocodifica l'indirizzo via Nominatim (best-effort, timeout 8s). Free-form con bias sull'area
- * della propria città (viewbox): rispetta il comune se indicato, senza forzare il capoluogo
+/** Geocodifica l'indirizzo via Nominatim (best-effort, timeout 8s). Free-form con bias sull'area di
+ * ⚠️ PERSONALIZZA il riquadro (viewbox) sulla tua zona: fa da preferenza, non da vincolo
  * — così le società dei comuni vicini non finiscono al centro città. Due tentativi. */
 async function geocodifica(indirizzo: string): Promise<{ lat: number; lng: number } | null> {
-  // ⬅️ città e provincia TUE nelle due query di tentativo.
-  const tries = [`${indirizzo}, provincia di Esempio, Italia`, `${indirizzo}, Esempiopoli, Esempio, Italia`];
+  const tries = [`${indirizzo}, provincia di Pavia, Italia`, `${indirizzo}, Esempiopoli, Pavia, Italia`];
   for (const q of tries) {
     try {
       const url = "https://nominatim.openstreetmap.org/search?" + new URLSearchParams({
         format: "json", limit: "1", q, countrycodes: "it",
-        viewbox: "8.90,45.10,9.10,44.90", bounded: "0", // ⬅️ coordinate della TUA città (bias, non restringe)
+        viewbox: "8.90,45.10,9.10,44.90", bounded: "0", // ⚠️ PERSONALIZZA: riquadro attorno alla tua città
       });
       const r = await fetch(url, {
-        headers: { "User-Agent": "esempiopoli-city-app/1.0 (contatto@esempiopoli.city)" }, // ⬅️ il TUO contatto (policy Nominatim)
+        headers: { "User-Agent": "esempiopoli-city-app/1.0 (contatto@example.com)" },
         signal: AbortSignal.timeout(8000),
       });
       const d = await r.json();
@@ -81,8 +79,8 @@ Deno.serve(async (req) => {
 
   const supa = createClient(SUPABASE_URL, SERVICE_KEY);
 
-  // Utente proponente dal token JWT (non spoofabile): serve per notificargli l'esito
-  // (approvata/rifiutata) — stesso pattern di eventi-proponi. Opzionale/non-breaking.
+  // Utente proponente dal token JWT (non spoofabile). OBBLIGATORIO da settembre 2026: senza un
+  // account non si possono applicare regolamento e sospensioni, quindi niente proposte anonime.
   let user_id: string | null = null;
   const authz = req.headers.get("Authorization");
   if (authz?.startsWith("Bearer ")) {
@@ -92,7 +90,6 @@ Deno.serve(async (req) => {
     } catch { /* token non valido → user_id resta null */ }
   }
 
-  // Account obbligatorio: senza, regolamento e sospensioni non si possono applicare.
   if (!user_id) {
     return Response.json({ ok: false, error: "Per inviare una proposta devi aver effettuato l'accesso." }, { status: 401, headers: cors });
   }
@@ -112,7 +109,7 @@ Deno.serve(async (req) => {
       tipo, nome, categoria, indirizzo, tel, email, sito, facebook, instagram, descrizione, note, proposto_da,
       lat: geo?.lat ?? null, lng: geo?.lng ?? null, user_id,
     })
-    .select("id")
+    .select("id,stato")
     .single();
 
   const bloccato = rispostaInvioBloccato(error, cors);
@@ -120,6 +117,9 @@ Deno.serve(async (req) => {
   if (error || !data) {
     return Response.json({ ok: false, error: error?.message ?? "Inserimento non riuscito." }, { status: 500, headers: cors });
   }
+
+  // Filtro parole (migration 0076): in limbo → niente Telegram, e all'utente la risposta di sempre.
+  if (inLimbo(data)) return Response.json({ ok: true }, { headers: cors });
 
   const intest = tipo === "societa" ? "🏆 NUOVA SOCIETÀ SPORTIVA (proposta)"
     : tipo === "impianto" ? "🏟️ NUOVO IMPIANTO SPORTIVO (proposta)"
@@ -138,12 +138,7 @@ Deno.serve(async (req) => {
     (descrizione ? `Descrizione: ${descrizione}\n` : "") +
     (note ? `Note (private): ${note}\n` : "") +
     (proposto_da ? `\nSegnalato da: ${proposto_da}` : "");
-  const reply_markup = {
-    inline_keyboard: [[
-      { text: "✅ Approva", callback_data: `ok:luoghi_proposti:${data.id}` },
-      { text: "🚫 Rifiuta", callback_data: `no:luoghi_proposti:${data.id}` },
-    ]],
-  };
+  const reply_markup = tastieraModerazione("luoghi_proposti", data.id);
   try {
     await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
       method: "POST",

@@ -1,7 +1,7 @@
 :root {
   /* La pagina gestisce ENTRAMBI i temi: niente "force dark" del browser sopra il nostro. */
   color-scheme: light dark;
-  /* --- Palette "Blu Vigevano" (dalla favicon: blu #4867a8 + crema #e7e7db) --- */
+  /* --- Palette "Blu Esempiopoli" (dalla favicon: blu #4867a8 + crema #e7e7db) --- */
   --blue: #4867a8;
   --blue-dark: #36508a;
   --blue-deep: #2a3c66;
@@ -1308,7 +1308,7 @@ h3,
   font-size: 14px;
   color: var(--ink);
 }
-/* Serate "Vigevano in Castello": tag rassegna + pulsante biglietti. */
+/* Serate "Esempiopoli in Castello": tag rassegna + pulsante biglietti. */
 .eventi-azioni {
   display: flex;
   align-items: center;
@@ -1441,7 +1441,7 @@ h3,
   .pc-rischio { font-size: 12.5px; }
 }
 
-/* Attribuzione obbligatoria fonte Vigevano Web (logo piccolissimo). */
+/* Attribuzione obbligatoria fonte Esempiopoli Web (logo piccolissimo). */
 .eventi-attrib {
   display: flex;
   align-items: center;
@@ -3310,7 +3310,7 @@ textarea.onb-input {
 }
 
 /* ============================================================
-   DARK MODE — "Notte Vigevano": palette scura derivata dal blu
+   DARK MODE — "Notte Esempiopoli": palette scura derivata dal blu
    brand, attivata dalla preferenza di sistema. I colori di brand
    (--blue, --grad-blue) restano invariati; cambiano superfici,
    testi e bordi. Le mappe (Leaflet) restano chiare.
@@ -3609,3 +3609,280 @@ textarea.onb-input {
   font-size: 12px;
   color: var(--muted);
 }
+
+/* ── Pronto soccorso (EUOL/E015) ────────────────────────────────────────── */
+.ps-112{background:#fdeaea;border:1px solid #e5b5b0;border-radius:10px;padding:10px 14px;
+  font-weight:600;color:#8a2a20;margin-bottom:14px;}
+[data-theme="dark"] .ps-112, .tema-notte .ps-112{background:#3a2020;border-color:#6b3530;color:#f0c2bc;}
+.ps-card{margin-bottom:14px;}
+.ps-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;}
+.ps-nome{margin:0;font-size:1.05rem;}
+.ps-sub{margin:2px 0 0;color:var(--muted,#6b7088);font-size:.88rem;}
+.ps-chiuso{color:#c0392b;}
+.ps-ia{flex:none;min-width:64px;border-radius:12px;color:#fff;text-align:center;padding:6px 10px;}
+.ps-ia-num{display:block;font-size:1.35rem;font-weight:800;line-height:1.1;}
+.ps-ia-eti{display:block;font-size:.62rem;text-transform:uppercase;letter-spacing:.5px;opacity:.9;}
+.ps-fascia{margin:8px 0 0;font-weight:700;font-size:.9rem;}
+.ps-msg{margin:8px 0 0;font-weight:600;}
+.ps-codici{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin-top:10px;}
+.ps-cod{display:flex;align-items:center;gap:8px;font-size:.9rem;}
+.ps-pallino{width:14px;height:14px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15);}
+.ps-cod-lbl{font-weight:700;min-width:52px;}
+.ps-cod-num{color:var(--muted,#6b7088);}
+.ps-info{margin:10px 0 0;font-size:.9rem;}
+.ps-agg{margin:4px 0 0;color:var(--muted,#6b7088);font-size:.8rem;}
+.ps-h2{font-size:1rem;margin:18px 0 8px;}
+.ps-vicini{display:flex;flex-direction:column;gap:8px;}
+.ps-vic{display:flex;align-items:center;gap:10px;font-size:.92rem;}
+.ps-vic-nome{flex:1;font-weight:600;}
+.ps-vic-det{color:var(--muted,#6b7088);font-size:.85rem;}
+/* Policy Regione: note descrittive dei dati in Helvetica bold */
+.ps-nota{font-family:"Helvetica LT Std","Helvetica Neue",Helvetica,Arial,sans-serif;font-weight:700;}
+
+/* ---------------------------------------------------------------------------------------------
+   Pannello admin (/admin)
+   --------------------------------------------------------------------------------------------- */
+.home-admin { margin-right: 8px; }
+.adm-cerca {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 16px;
+}
+.adm-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.adm-chip {
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.adm-chip.is-active { background: var(--blue); border-color: var(--blue); color: #fff; }
+.adm-card { border-left: 4px solid var(--tono, var(--border)); color: var(--ink); }
+.adm-testa { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.adm-tipo { font-size: 13px; font-weight: 700; color: var(--muted); overflow-wrap: anywhere; }
+.adm-stato {
+  font-size: 12px; font-weight: 700; color: var(--tono, var(--muted));
+  border: 1px solid currentColor; border-radius: 999px; padding: 2px 8px;
+}
+.adm-foto { display: block; margin-top: 10px; max-height: 220px; border-radius: var(--r-sm); object-fit: cover; }
+.adm-titolo { margin: 10px 0 0; font-size: 17px; color: var(--ink); }
+.adm-testo { margin: 8px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+.adm-link { background: none; border: 0; padding: 0; color: var(--blue); font-weight: 600; cursor: pointer; }
+.adm-dati {
+  display: grid; grid-template-columns: auto 1fr; gap: 3px 10px;
+  margin: 10px 0 0; font-size: 13px; color: var(--muted);
+}
+.adm-dati dt { font-weight: 600; }
+.adm-dati dd { margin: 0; overflow-wrap: anywhere; color: var(--ink); }
+.adm-dati a { color: var(--blue); }
+.adm-azioni { margin-top: 12px; flex-wrap: wrap; }
+.adm-rosso { color: #b3261e; }
+.adm-editor { display: grid; gap: 8px; margin-top: 10px; }
+.adm-editor input,
+.adm-editor textarea {
+  width: 100%; box-sizing: border-box; padding: 10px 12px; font: inherit; font-size: 15px;
+  border-radius: var(--r-sm); border: 1px solid var(--border); background: var(--card); color: var(--ink);
+}
+.adm-esito { margin: 10px 0 0; font-weight: 700; color: #1a7f37; }
+.adm-errore { margin: 10px 0 0; font-weight: 600; color: #b3261e; }
+@media (prefers-color-scheme: dark) {
+  .adm-esito { color: #6fd48a; }
+  .adm-errore, .adm-rosso { color: #f28b82; }
+}
+
+/* ---------------------------------------------------------------------------------------------
+   Sottopancia della Home: riga che scorre con segnalazioni, animali, eventi
+   --------------------------------------------------------------------------------------------- */
+.stp { margin-top: 12px; }
+.stp-barra {
+  display: flex;
+  align-items: stretch;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  background: var(--blue-deep);
+  box-shadow: var(--shadow);
+  min-height: 40px;
+}
+.stp-bollo {
+  display: flex; align-items: center;
+  padding: 0 10px;
+  background: #c62828;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.stp-finestra {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+}
+.stp-nastro {
+  display: flex;
+  width: max-content;
+  animation: stp-scorri linear infinite;
+}
+.stp-finestra:hover .stp-nastro,
+.stp-finestra:focus-within .stp-nastro,
+.stp-finestra.is-pausa .stp-nastro { animation-play-state: paused; }
+@keyframes stp-scorri {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.stp-riga { display: flex; margin: 0; padding: 0; list-style: none; }
+.stp-riga li { white-space: nowrap; }
+.stp-riga li::after { content: "•"; color: rgba(255, 255, 255, 0.45); padding: 0 14px; }
+.stp-riga a { color: #fff; text-decoration: none; font-size: 14px; font-weight: 600; }
+.stp-riga a:hover { text-decoration: underline; }
+.stp-vuoto { color: rgba(255, 255, 255, 0.8); font-size: 14px; padding: 0 12px; }
+.stp-gear {
+  border: 0;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-size: 16px;
+  padding: 0 12px;
+  cursor: pointer;
+}
+.stp-pannello {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+.stp-pannello-tit { margin: 0; font-size: 13px; font-weight: 700; color: var(--ink); }
+.stp-pannello-tit + .adm-chips { margin-top: 6px; margin-bottom: 10px; }
+.stp-ripristina { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) {
+  /* niente scorrimento automatico: la riga si scorre col dito */
+  .stp-finestra { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
+  .stp-nastro { animation: none; }
+  .stp-riga[aria-hidden] { display: none; }
+}
+@media (prefers-color-scheme: dark) {
+  .stp-barra { background: #0d1324; border: 1px solid var(--border); }
+}
+
+/* Rimando alla sezione Animali dentro la griglia delle categorie delle segnalazioni */
+.cat-btn-rimando { border-style: dashed; }
+.cat-freccia { margin-left: auto; color: var(--blue); font-weight: 700; }
+
+/* ---------------------------------------------------------------------------------------------
+   Traffico in città (/traffico-citta)
+   --------------------------------------------------------------------------------------------- */
+.tc-pin { background: transparent; border: none; }
+.tc-pin span {
+  display: flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; background: var(--card);
+  border: 3px solid var(--blue); border-radius: 50%;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); font-size: 16px;
+}
+.tc-mappa { height: 52vh; }
+.tc-card { border-left: 4px solid var(--border); color: var(--ink); }
+.tc-tipo { margin: 0; font-size: 13px; font-weight: 800; }
+.tc-desc { margin: 6px 0 0; font-weight: 600; }
+.tc-riga { margin: 4px 0 0; font-size: 14px; overflow-wrap: anywhere; }
+.tc-meta { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+.tc-rimando { display: block; margin-top: 4px; color: var(--ink); text-decoration: none; font-size: 14px; }
+.tc-rimando:hover { border-color: var(--blue); }
+
+/* Barra incidenti in Home: stessa meccanica del sottopancia, colori d'allerta */
+.stp-allerta .stp-barra { background: #7f1d1d; }
+.stp-allerta .stp-bollo { background: #fbbf24; color: #1c1917; }
+.stp-allerta .stp-gear { display: flex; align-items: center; text-decoration: none; }
+.stp-allerta + .stp { margin-top: 8px; }
+@media (prefers-color-scheme: dark) {
+  .stp-allerta .stp-barra { background: #5f1414; border-color: #7f1d1d; }
+}
+
+/* Card «Traffico in città» in Home (stessa forma della webcam) */
+a.tch-card { text-decoration: none; color: inherit; box-sizing: border-box; }
+.tch-card.is-allerta { border-color: #c62828; }
+.tch-card.is-allerta .webcam-cta { color: #c62828; font-weight: 700; }
+@media (prefers-color-scheme: dark) {
+  .tch-card.is-allerta .webcam-cta { color: #f28b82; }
+}
+
+/* ---------------------------------------------------------------------------------------------
+   Programma dei festival (Rassegna letteraria, Festival delle Trasformazioni)
+   --------------------------------------------------------------------------------------------- */
+.fest-giorni { margin-top: 0; }
+.fest-giorno { margin-top: 18px; }
+.fest-giorno-titolo {
+  margin: 0 0 8px; font-size: 15px; font-weight: 800; color: var(--blue-deep);
+  text-transform: none; letter-spacing: 0;
+}
+.fest-card {
+  display: flex; gap: 12px; margin-top: 10px; padding: 12px 14px;
+  background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--blue);
+  border-radius: var(--r-md); box-shadow: var(--shadow-sm); color: var(--ink);
+}
+.fest-quando {
+  flex: none; min-width: 48px; font-family: "Space Grotesk", "Inter", sans-serif;
+  font-size: 17px; font-weight: 700; line-height: 1.2;
+}
+.fest-corpo { min-width: 0; flex: 1; }
+.fest-etichette { margin: 0 0 4px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.fest-tag {
+  font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em;
+  background: #fde68a; color: #422006; border-radius: 6px; padding: 2px 7px;
+}
+.fest-cat { font-size: 12px; font-weight: 700; }
+.fest-foto { display: flex; gap: 6px; margin: 4px 0 6px; }
+.fest-foto img { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; object-position: top center; background: var(--blue-tint); }
+.fest-persone { margin: 0; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.fest-titolo { margin: 2px 0 0; font-size: 16px; line-height: 1.3; color: var(--ink); }
+.fest-sottotitolo { margin: 2px 0 0; font-size: 14px; color: var(--muted); }
+.fest-riga { margin: 4px 0 0; font-size: 13.5px; color: var(--ink); overflow-wrap: anywhere; }
+.fest-riga a { color: var(--blue); }
+.fest-nota { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+.fest-descr { margin: 8px 0 0; font-size: 14px; line-height: 1.45; }
+.fest-apri { margin-top: 6px; padding: 0; border: 0; background: none; color: var(--blue); font-weight: 700; font-size: 13.5px; cursor: pointer; }
+.fdt-hero { background: linear-gradient(135deg, #2d4f8b 0%, #1f3868 60%, #5f8f3a 140%); }
+.fdt-tema { font-style: normal; font-size: 28px; text-transform: uppercase; color: #fde68a; }
+@media (prefers-color-scheme: dark) {
+  .fest-giorno-titolo { color: var(--blue-sky); }
+}
+.fest-quando.is-periodo { font-size: 12.5px; min-width: 48px; max-width: 52px; }
+.adm-nota-foto { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
+
+/* ---------------------------------------------------------------------------------------------
+   Foto e video di segnalazioni e annunci (fino a 3 foto + 1 video)
+   --------------------------------------------------------------------------------------------- */
+.media-scelta { display: grid; gap: 8px; margin-bottom: 4px; }
+.media-anteprime { display: flex; gap: 8px; flex-wrap: wrap; }
+.media-anteprima { position: relative; width: 88px; height: 88px; }
+.media-anteprima img { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; border: 1px solid var(--border); }
+.media-anteprima button {
+  position: absolute; top: -8px; right: -8px; width: 28px; height: 28px; border-radius: 50%;
+  border: 0; background: #b3261e; color: #fff; font-weight: 700; cursor: pointer;
+}
+.media-pulsanti { display: flex; gap: 8px; flex-wrap: wrap; }
+.media-pulsante { cursor: pointer; }
+.media-video-scelto { margin: 0; font-size: 14px; color: var(--ink); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; overflow-wrap: anywhere; }
+.media-togli { border: 0; background: none; color: #b3261e; font-weight: 700; cursor: pointer; padding: 0; }
+.media-galleria { display: grid; gap: 0; }
+.media-scorri { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; }
+.media-scorri::-webkit-scrollbar { display: none; }
+.media-slide { position: relative; flex: 0 0 100%; scroll-snap-align: start; }
+.media-conta {
+  position: absolute; right: 10px; bottom: 10px; background: rgba(0, 0, 0, 0.6); color: #fff;
+  font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 9px;
+}
+.media-foto { background: var(--blue-tint); }
+.media-video { display: block; width: 100%; max-height: 320px; background: #000; }

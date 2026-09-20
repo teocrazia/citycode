@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { SkeletonLista } from "@/shared/ui/Skeleton";
 import type { User } from "@supabase/supabase-js";
 import { ErroreRete } from "@/shared/ui/ErroreRete";
-import { chiudiAnnuncio, fotoUrl, getMie } from "./data";
+import { chiudiAnnuncio, getMie } from "./data";
+import { GalleriaMedia } from "@/shared/media/GalleriaMedia";
 import { CATEGORIE, STATO_INFO, iconaSpecie } from "./types";
 import type { Animale } from "./types";
 import { useD } from "@/shared/i18n/lingua";
@@ -71,11 +72,10 @@ export function MieiAnnunci({ user }: { user: User }) {
       {items.map((a) => {
         const cat = CAT[a.categoria];
         const st = STATO_INFO[a.stato];
-        const url = fotoUrl(a.foto_path);
         const mappa = `https://www.google.com/maps?q=${a.lat},${a.lon}`;
         return (
           <article key={a.id} className="card segn-card">
-            {url && <img className="segn-foto" src={url} alt={td("Foto dell'animale", "Foto dell'animale")} loading="lazy" />}
+            <GalleriaMedia bucket="animali" id={a.id} fotoPath={a.foto_path} fotoExtra={a.foto_extra} videoPath={a.video_path} inAttesa={a.foto_in_attesa} alt={td("Foto dell'animale", "Foto dell'animale")} />
             <div className="segn-head">
               <span className="segn-cat">
                 {cat?.icon} {cat ? td(cat.label, cat.label) : a.categoria} · {iconaSpecie(a.specie)}

@@ -1,8 +1,4 @@
-// ⚠️ TIER 2 (fonte dati locale) — parte del modulo Ristoranti basato su Google Places:
-// la function in sé è generica (Place Details per place_id), ma va in coppia con
-// ristoranti-fetch, che è da adattare alla tua città. Vedi docs/ADATTARE.md
-//
-// Ristoranti e Bar: DETTAGLIO on-tap (Edge Function, Deno).
+// Esempiopoli.city — Ristoranti e Bar: DETTAGLIO on-tap (Edge Function, Deno).
 // Il browser chiama questa EF con ?place_id=... quando l'utente apre un locale.
 // Ritorna telefono/sito/orari (Places API New, Place Details). Anti-costo a 3 livelli:
 //   1) CACHE 7 giorni in public.ristoranti_dettagli → niente chiamata Google se fresca;
@@ -97,6 +93,13 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify(payload(cache as Dettaglio)), {
       headers: { ...cors, "content-type": "application/json" },
     });
+  }
+
+  // Solo i locali del nostro elenco: un place_id qualunque non deve poter consumare il tetto
+  // giornaliero e spegnere i dettagli per tutti (VERIFICA-SICUREZZA N2).
+  if (!cache) {
+    const { data: noto } = await supa.from("ristoranti").select("place_id").eq("place_id", placeId).maybeSingle();
+    if (!noto) return Response.json({ ok: false, error: "Locale non trovato" }, { status: 404, headers: cors });
   }
 
   // 2) tetto giornaliero: consentito chiamare Google?

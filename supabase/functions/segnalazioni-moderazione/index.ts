@@ -1,4 +1,3 @@
-// TIER 1 — funziona ovunque con la propria chiave/coordinate.
 // Esempiopoli.city — moderazione segnalazioni + animali via Telegram (Edge Function, Deno).
 //
 // Il bot Telegram è uno solo, quindi questa function gestisce ENTRAMBE le tabelle
@@ -28,8 +27,13 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 import {
-  annullaAzioneUtente, bottoniUtenti, gestisciAzioneUtente, inviaSchedeUtenti, MARCATORE_CERCA,
-} from "./utenti.ts";
+  annullaAzioneUtente, bottoniUtenti, emailDi, gestisciAzioneUtente, inviaLimbo, inviaSchedeUtenti,
+  MARCATORE_CERCA, rilasciaDaLimbo, scartaDaLimbo, schedaRilasciato, TABELLE_LIMBO,
+} from "./limbo-utenti.ts";
+import { tastieraModerazione } from "../_shared/moderazione.ts";
+import { bucketAttesa, cancellaFoto, cancellaMediaRiga, pubblicaFotoSeServe, urlFirmato, urlPubbliciMedia } from "../_shared/foto-attesa.ts";
+import { nomeVideoHosting, urlVideoHosting } from "../_shared/video-hosting.ts";
+import { applicaModifica, chiediModifica, MARCATORE_MODIFICA, TABELLE_MODIFICA } from "./modifica.ts";
 
 const TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN")!;
 const CHAT = Deno.env.get("TELEGRAM_ADMIN_CHAT_ID")!;
@@ -56,7 +60,7 @@ async function schedaConFoto(testo: string, reply_markup: unknown, imageUrl?: st
 /**
  * L'update arriva davvero dalla chat dell'admin?
  * Il secret token del webhook garantisce solo che a scrivere sia Telegram, NON che a scrivere sia
- * l'admin: quell'header viaggia su ogni update del bot, compresi i messaggi privati di chiunque ne
+ * Nota: quell'header viaggia su ogni update del bot, compresi i messaggi privati di chiunque ne
  * conosca lo username. Senza questo controllo i comandi del pannello — a partire da `/emergenza`,
  * che accende il banner rosso e manda una push con sirena a tutti gli iscritti — sarebbero alla
  * portata di chiunque.
@@ -173,6 +177,7 @@ async function inviaMenu(): Promise<void> {
         [{ text: "📰 News pendenti", callback_data: "menu:news" }],
         [{ text: "📊 Statistiche", callback_data: "menu:stats" }],
         [{ text: "👥 Utenti (cerca · sospendi)", callback_data: "menu:utenti" }],
+        [{ text: "🔒 Limbo (filtro parole)", callback_data: "menu:limbo" }],
         [{ text: "📰 Comunicati stampa", callback_data: "menu:com" }],
         [{ text: "🚨 Emergenza (rossa)", callback_data: "menu:emerg" }],
         [{ text: "📢 Avviso pubblico (verde)", callback_data: "menu:avviso" }],
@@ -317,12 +322,13 @@ const TAVOLE: Record<string, TabellaCfg> = {
     statoPub: "pubblicato",
     statoRej: "rifiutato",
   },
-  // Comunicati stampa (EF comunicati-invia, migration 0076): Pubblica/Rifiuta cambiano solo lo stato.
+  // Comunicati stampa (EF comunicati-invia, migration 0076). «Pubblica + FB» li posta anche sulla
+  // pagina Facebook, con la firma dell'ente e la precisazione che non sono testi di Esempiopoli.city.
   comunicati: {
     titolo: "📰 COMUNICATO STAMPA",
     categorie: {},
     bucket: "",
-    fb: false,
+    fb: true,
     risolvibile: false,
     prendibile: false,
     etichettaRisolto: "",
@@ -361,7 +367,7 @@ async function inviaGestioneEventi(supabase: ReturnType<typeof createClient>) {
   //    un evento la cui notifica originale è fallita/persa (prima restava "incastrato").
   const { data: attesaRaw } = await supabase
     .from("eventi")
-    .select("id,titolo,descrizione,luogo,inizio,image_url,proposto_da")
+    .select("id,titolo,descrizione,luogo,inizio,image_url,image_attesa,user_id,proposto_da")
     .eq("stato", "in_attesa")
     .order("created_at", { ascending: true })
     .limit(20);
@@ -389,11 +395,9 @@ async function inviaGestioneEventi(supabase: ReturnType<typeof createClient>) {
         (e.luogo ? `📍 ${e.luogo}\n` : "") +
         (e.descrizione ? `${e.descrizione}\n` : "") +
         (e.proposto_da ? `Proposto da: ${e.proposto_da}` : "");
-      const reply_markup = { inline_keyboard: [
-        [{ text: "✅ Approva", callback_data: `ok:eventi:${e.id}` }, { text: "📘 Approva + FB", callback_data: `fb:eventi:${e.id}` }],
-        [{ text: "🚫 Rifiuta", callback_data: `no:eventi:${e.id}` }],
-      ] };
-      await schedaConFoto(testo, reply_markup, e.image_url);
+      const reply_markup = tastieraModerazione("eventi", e.id, { fb: true });
+      const img = (e as any).image_attesa ? await urlFirmato(supabase, "eventi", (e as any).image_attesa) : e.image_url;
+      await schedaConFoto(testo, reply_markup, img);
     }
   }
 
@@ -611,10 +615,7 @@ async function inviaGestioneComunicati(supabase: ReturnType<typeof createClient>
       disable_web_page_preview: true,
       text: `⏳ IN ATTESA · ${quando(c.created_at)}\nDa: ${c.ente}\nTitolo: ${c.titolo}\n\n${estratto}` +
         (c.link ? `\n\nLink: ${c.link}` : "") + (c.contatto ? `\nRecapito (non pubblico): ${c.contatto}` : ""),
-      reply_markup: { inline_keyboard: [
-        [{ text: "✅ Pubblica", callback_data: `ok:comunicati:${c.id}` }],
-        [{ text: "🚫 Rifiuta", callback_data: `no:comunicati:${c.id}` }],
-      ] },
+      reply_markup: tastieraModerazione("comunicati", c.id, { verbo: "Pubblica", fb: true }),
     });
   }
   for (const c of (pubblicati ?? []) as any[]) {
@@ -638,6 +639,18 @@ function socialLink(base: string, v: unknown): string {
 
 function buildFbMessage(r: any, tabella: string): string {
   const primoNome = r.nome ? String(r.nome).trim().split(/\s+/)[0] : null;
+
+  if (tabella === "comunicati") {
+    // Il recapito per la redazione non esce mai: nel post solo ente, titolo, testo e link.
+    const righe = [`🗞️ Comunicato stampa · ${String(r.ente).trim()}`, "", String(r.titolo).trim(), "", String(r.testo).trim()];
+    if (r.link) { righe.push(""); righe.push(`🔗 ${r.link}`); }
+    righe.push("");
+    righe.push(
+      `ℹ️ Comunicato pubblicato così come ricevuto da ${String(r.ente).trim()}: ` +
+      "Esempiopoli City non ne è l'autore. Tutti i comunicati sull'app Esempiopoli City, sezione Comunicati stampa.",
+    );
+    return righe.join("\n");
+  }
 
   if (tabella === "eventi") {
     const quando = r.inizio
@@ -799,19 +812,29 @@ async function buildFbMessageTraffico(nome: string, statoSegmenti: unknown): Pro
 // Non lancia: se nessun webhook è configurato o fallisce, logga e basta (non blocca la moderazione).
 async function postaSuFacebook(r: any, tabella: string): Promise<void> {
   const cfg = TAVOLE[tabella] ?? TAVOLE.segnalazioni;
-  const message = buildFbMessage(r, tabella) + "\n\n🤖 Segnalazione automatizzata fatta con Esempiopoli City App";
-  // segnalazioni/animali: foto da Storage via foto_path; eventi: locandina già come URL (image_url).
-  const foto = tabella === "eventi"
-    ? (r.image_url ?? null)
-    : r.foto_path
-      ? `${SUPABASE_URL}/storage/v1/object/public/${cfg.bucket}/${r.foto_path}`
-      : null;
+  const message = buildFbMessage(r, tabella) +
+    (tabella === "comunicati" ? "" : "\n\n🤖 Segnalazione automatizzata fatta con Esempiopoli City App");
+  // segnalazioni/animali: foto da Storage via foto_path; eventi: locandina già come URL (image_url);
+  // comunicati: solo testo.
+  const supa = createClient(SUPABASE_URL, SERVICE_KEY);
+  const media = cfg.bucket ? urlPubbliciMedia(supa, cfg.bucket, r) : { foto: [], video: null };
+  if (tabella === "eventi" && r.image_url) media.foto = [r.image_url];
+  const foto = media.foto[0] ?? null;
 
-  // Make: un solo webhook, JSON libero — lo scenario gestisce foto vs testo via Router.
+  // Make: un solo webhook, JSON libero — lo scenario gestisce testo / foto / video via Router.
+  // `photoUrl` + `hasPhoto` restano per compatibilità; `photos` (fino a 3, formato del modulo
+  // «Create a Post with Photos») e `videoUrl` + `hasVideo` servono al post completo (migration 0084).
+  // Con foto E video escono due post: le foto con il testo completo, il video con una didascalia breve.
   if (MAKE_WEBHOOK_URL) {
+    const primaRiga = message.split("\n")[0];
     await postWebhook(
       MAKE_WEBHOOK_URL,
-      { message, photoUrl: foto, hasPhoto: !!foto },
+      {
+        message, photoUrl: foto, hasPhoto: !!foto,
+        photos: media.foto.map((url) => ({ type: "url", url })),
+        hasVideo: !!media.video, videoUrl: media.video,
+        videoCaption: foto ? `🎥 Il video · ${primaRiga}` : message,
+      },
       "Make",
     );
     return;
@@ -862,19 +885,7 @@ async function notificaAdmin(tabella: string, cfg: TabellaCfg, r: any, sollecito
     (r.instagram ? `Instagram: ${r.instagram}\n` : "") +
     `Posizione: ${Number(r.lat).toFixed(5)}, ${Number(r.lon).toFixed(5)}\n` +
     `Mappa: https://maps.google.com/?q=${r.lat},${r.lon}`;
-  const rigaApprova: { text: string; callback_data: string }[] = [
-    { text: "✅ Approva", callback_data: `ok:${tabella}:${r.id}` },
-  ];
-  if (cfg.fb) rigaApprova.push({ text: "📘 Approva + FB", callback_data: `fb:${tabella}:${r.id}` });
-  const righe: { text: string; callback_data: string }[][] = [rigaApprova];
-  if (cfg.prendibile) {
-    righe.push([
-      { text: "📥 Presa in carico", callback_data: `presa:${tabella}:${r.id}` },
-      { text: "✍️ Aggiornamento", callback_data: `risp:${tabella}:${r.id}` },
-    ]);
-  }
-  righe.push([{ text: "🚫 Rifiuta", callback_data: `no:${tabella}:${r.id}` }]);
-  const reply_markup = { inline_keyboard: righe };
+  const reply_markup = tastieraModerazione(tabella, r.id, { fb: cfg.fb, prendibile: cfg.prendibile });
   // Testo + bottoni SEMPRE via sendMessage: così un URL foto rotto non blocca la notifica
   // (lezione dal bot Storia). La foto va in anteprima SEPARATA, best-effort.
   await tg("sendMessage", { chat_id: CHAT, text: testo, reply_markup });
@@ -884,7 +895,7 @@ async function notificaAdmin(tabella: string, cfg: TabellaCfg, r: any, sollecito
   if (r.foto_path) {
     try {
       const supa = createClient(SUPABASE_URL, SERVICE_KEY);
-      const { data: blob } = await supa.storage.from(cfg.bucket).download(r.foto_path);
+      const { data: blob } = await supa.storage.from(r.foto_in_attesa ? bucketAttesa(cfg.bucket) : cfg.bucket).download(r.foto_path);
       if (blob) {
         const form = new FormData();
         form.append("chat_id", CHAT);
@@ -894,15 +905,280 @@ async function notificaAdmin(tabella: string, cfg: TabellaCfg, r: any, sollecito
       }
     } catch (_e) { /* foto best-effort: se fallisce, resta la notifica testuale */ }
   }
+  // Foto in più e video (migration 0084): stesso metodo, un messaggio ciascuno.
+  const supaMedia = createClient(SUPABASE_URL, SERVICE_KEY);
+  const extra = (r.foto_extra ?? []) as string[];
+  for (let i = 0; i < extra.length; i++) {
+    try {
+      const { data: blob } = await supaMedia.storage.from(r.foto_in_attesa ? bucketAttesa(cfg.bucket) : cfg.bucket).download(extra[i]);
+      if (!blob) continue;
+      const form = new FormData();
+      form.append("chat_id", CHAT);
+      form.append("caption", `📷 Foto ${i + 2}`);
+      form.append("photo", blob, "foto.jpg");
+      await fetch(api("sendPhoto"), { method: "POST", body: form });
+    } catch (_e) { /* best-effort */ }
+  }
+  if (r.video_path) {
+    try {
+      // In attesa: dal bucket privato. Già approvato: è sull'hosting del sito (video-hosting.ts).
+      const nomehosting del sito = r.foto_in_attesa ? null : nomeVideoHosting(cfg.bucket, r.id, r.video_path);
+      const blob = nomehosting del sito
+        ? await fetch(urlVideoHosting(nomehosting del sito)).then((x) => (x.ok ? x.blob() : null))
+        : (await supaMedia.storage.from(bucketAttesa(`${cfg.bucket}-video`)).download(r.video_path)).data;
+      if (blob) {
+        const form = new FormData();
+        form.append("chat_id", CHAT);
+        form.append("caption", "🎥 Video allegato");
+        form.append("video", blob, "video.mp4");
+        await fetch(api("sendVideo"), { method: "POST", body: form });
+      }
+    } catch (_e) { /* best-effort */ }
+  }
+}
+
+/**
+ * Esito di un bottone di moderazione (ok · fb · no · done · rim) su una riga: stato, foto da
+ * cancellare, post Facebook, push all'autore. La usano i bottoni e la "✏️ Modifica" (che prima
+ * salva il testo corretto e poi approva da qui). Ritorna i testi e i bottoni per la scheda.
+ */
+async function modera(
+  supabase: ReturnType<typeof createClient>,
+  action: string,
+  tabella: string,
+  cfg: TabellaCfg,
+  id: string,
+  modificato = false,
+): Promise<{ avviso: string; esito: string; reply_markup: { inline_keyboard: { text: string; callback_data: string }[][] } }> {
+  const isPub = action === "ok" || action === "fb";
+  const isDone = action === "done";
+  const isRim = action === "rim"; // rimuovi un record già pubblicato (lo riporta a "rifiutato")
+  const stato = isPub ? cfg.statoPub : isDone ? "risolta" : cfg.statoRej;
+
+  // Stesso esito chiesto due volte (doppio tocco, oppure dall'app e poi dal bottone Telegram che
+  // resta sulla scheda): lo stato non cambia e soprattutto NON si ripetono il post Facebook e la
+  // notifica all'autore.
+  const { data: prima } = await supabase.from(tabella).select("stato").eq("id", id).maybeSingle();
+  const giaCosi = (prima as any)?.stato === stato;
+
+  // segnalazioni/animali/luoghi_proposti hanno user_id (eventi/news no): lì leggiamo lo user per
+  // la push. Per luoghi_proposti leggiamo anche "tipo" per mandare la notifica alla sezione giusta
+  // (Sport per società/impianti, Comunità per associazioni).
+  let userId: string | null = null;
+  let tipoLuogo: string | null = null;
+  let fotoDaCancellare: string | null = null;
+  let mediaRiga: { id?: string; foto_path?: string | null; foto_extra?: string[] | null; video_path?: string | null } = {};
+  if (cfg.prendibile) {
+    const cols = tabella === "luoghi_proposti"
+      ? "user_id,tipo"
+      : (cfg.bucket ? "user_id,foto_path,foto_extra,video_path" : "user_id");
+    const { data: rec } = await supabase
+      .from(tabella)
+      .update({ stato, moderato_at: new Date().toISOString() })
+      .eq("id", id)
+      .select(cols)
+      .single();
+    userId = (rec as any)?.user_id ?? null;
+    tipoLuogo = (rec as any)?.tipo ?? null;
+    fotoDaCancellare = (rec as any)?.foto_path ?? null;
+    mediaRiga = { id, foto_path: (rec as any)?.foto_path, foto_extra: (rec as any)?.foto_extra, video_path: (rec as any)?.video_path };
+    // Si cancella solo un file nella cartella dell'autore: un record vecchio o manomesso che punta
+    // alla foto di un'altra persona non deve farla sparire (VERIFICA-SICUREZZA S2).
+    if (fotoDaCancellare && (!userId || !fotoDaCancellare.startsWith(`${userId}/`) || fotoDaCancellare.includes(".."))) {
+      fotoDaCancellare = null;
+    }
+  } else {
+    const { data: rec } = await supabase
+      .from(tabella)
+      .update({ stato, moderato_at: new Date().toISOString() })
+      .eq("id", id)
+      .select(tabella === "eventi" ? "user_id,image_attesa" : "id")
+      .maybeSingle();
+    // Locandina di un evento proposto ancora privata: al rifiuto si cancella.
+    if (tabella === "eventi" && !isPub && (rec as any)?.image_attesa) {
+      await cancellaFoto(supabase, "eventi", (rec as any).image_attesa, (rec as any).user_id ?? null);
+    }
+  }
+
+  // Contenuto diventato pubblico: la foto esce dal bucket privato (migration 0081). Prima del post
+  // Facebook, che legge l'indirizzo pubblico della foto.
+  const erroreFoto = await pubblicaFotoSeServe(supabase, tabella, id);
+  if (erroreFoto) {
+    await tg("sendMessage", { chat_id: CHAT, text: `⚠️ Contenuto aggiornato, ma la foto non è stata pubblicata.
+${tabella} ${id}
+${erroreFoto}` });
+  }
+
+  // Cancella la foto dallo Storage quando non deve più esistere. Fino al 14/08/2026 il rifiuto
+  // cambiava solo lo stato: il file restava scaricabile per sempre, e sono proprio le foto
+  // rifiutate — scartate perché mostravano volti o targhe — quelle che non devono sopravvivere.
+  // Regole d'esempio (adattale): si cancella su ogni rifiuto/rimozione, e per gli ANNUNCI ANIMALI
+  // anche quando si chiudono come risolti (l'animale è stato ritrovato, la foto ha esaurito lo
+  // scopo). Le foto delle segnalazioni risolte restano: servono per il "prima e dopo".
+  if (cfg.bucket && (fotoDaCancellare || mediaRiga.video_path)) {
+    const daRimuovere = !isPub && (stato === cfg.statoRej || (tabella === "animali" && isDone));
+    if (daRimuovere) {
+      // Da entrambi i bucket: la foto può essere ancora privata (rifiuto) o già pubblica (rimozione).
+      // Tutte le foto e il video (migration 0084); cancellaFoto ignora i file fuori dalla cartella dell'autore.
+      const error = await cancellaMediaRiga(supabase, tabella, mediaRiga, userId);
+      if (error) {
+        // Non blocca la moderazione, ma va saputo: un file rimasto è un file scaricabile.
+        await tg("sendMessage", {
+          chat_id: CHAT,
+          text: `⚠️ Stato aggiornato, ma foto o video non sono stati cancellati.\n${tabella} ${id}\n${error}`,
+        });
+      }
+    }
+  }
+
+  // "Approva + FB" (solo segnalazioni): rileggi la riga e pubblicala sulla pagina Facebook.
+  if (action === "fb" && cfg.fb && !giaCosi) {
+    const { data } = await supabase.from(tabella).select("*").eq("id", id).single();
+    if (data) await postaSuFacebook(data, tabella);
+  }
+
+  // Notifica push all'utente sul cambio di stato della sua segnalazione/annuncio/proposta.
+  if (cfg.prendibile && !giaCosi) {
+    const msgUtente: Record<string, { title: string; body: string }> = {
+      pubblicata: { title: "✅ Segnalazione pubblicata", body: "La tua segnalazione è stata approvata e pubblicata in bacheca." },
+      rifiutata: {
+        title: isRim ? "Segnalazione rimossa" : "Segnalazione non approvata",
+        body: isRim ? "La tua segnalazione è stata rimossa dalla bacheca." : "La tua segnalazione non è stata approvata.",
+      },
+      risolta: { title: "🏁 Segnalazione risolta", body: "La tua segnalazione è stata segnata come risolta. Grazie!" },
+      pubblicato: { title: "✅ Proposta pubblicata", body: "La tua proposta è stata approvata: la trovi ora sulla mappa." },
+      rifiutato: {
+        title: isRim ? "Proposta rimossa" : "Proposta non approvata",
+        body: isRim ? "La tua proposta è stata rimossa dalla mappa." : "La tua proposta non è stata approvata.",
+      },
+    };
+    const m = msgUtente[stato];
+    // Deep-link corretto per tabella (il default di pushUtente punta a /app/segnala).
+    const url = tabella === "animali" ? "/app/animali"
+      : tabella === "luoghi_proposti" ? (tipoLuogo === "associazione" ? "/app/comunita" : "/app/sport")
+      : undefined;
+    // Testo ritoccato dall'admin: l'autore lo deve sapere, lo ritroverà diverso da come l'ha scritto.
+    const body = m && modificato && isPub ? `${m.body} Abbiamo ritoccato un po' il testo.` : m?.body;
+    if (m) await pushUtente(supabase, userId, { ...m, body: body!, url });
+  }
+
+  const avviso = giaCosi ? "Era già così: nessuna ripetizione"
+    : action === "fb"
+      ? "Pubblicata ✅ + Facebook 📘"
+      : isPub
+        ? "Pubblicato ✅"
+        : isDone
+          ? "Risolto ✔️"
+          : isRim
+            ? "Rimosso 🗑️"
+            : "Rifiutato 🚫";
+  const esito =
+    action === "fb"
+      ? "✅ PUBBLICATA + 📘 FACEBOOK"
+      : isPub
+        ? "✅ PUBBLICATO"
+        : isDone
+          ? "✔️ RISOLTO"
+          : isRim
+            ? "🗑️ RIMOSSO"
+            : "🚫 RIFIUTATO";
+  // Dopo la pubblicazione restano i bottoni "Risolto/a" (se previsto) + "Rimuovi";
+  // dopo rifiuto/risoluzione/rimozione nessun bottone.
+  const riga: { text: string; callback_data: string }[] = [];
+  if (isPub && cfg.risolvibile) {
+    riga.push({ text: cfg.etichettaRisolto, callback_data: `done:${tabella}:${id}` });
+  }
+  if (isPub) {
+    riga.push({ text: "🗑️ Rimuovi", callback_data: `rim:${tabella}:${id}` });
+  }
+  const reply_markup = { inline_keyboard: riga.length ? [riga] : [] };
+  return { avviso, esito: giaCosi ? `${esito} (era già così)` : esito, reply_markup };
+}
+
+// --- Pannello admin dell'app (/admin, migration 0078) -----------------------------------------
+const CORS_APP = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "content-type, authorization, apikey, x-client-info",
+};
+
+/**
+ * Azione dal pannello admin dell'app. Stessa logica dei bottoni Telegram (`modera`, `applicaModifica`):
+ * cambia solo chi la chiede. Qui l'identità la dà il token di sessione dell'utente, verificato con
+ * Supabase Auth, e il permesso la tabella `amministratori`.
+ * Body: { admin_app: { azione, tabella, id, testo?, risposta? } }
+ *   azione: ok · fb · no · done · rim · presa · risp   —   testo: versione corretta (modifica + approva)
+ */
+async function azioneDaApp(req: Request, richiesta: any): Promise<Response> {
+  const risposta = (dati: unknown, status = 200) => Response.json(dati, { status, headers: CORS_APP });
+  const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
+
+  const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const { data: auth } = token ? await supabase.auth.getUser(token) : { data: { user: null } };
+  const uid = auth?.user?.id;
+  if (!uid) return risposta({ ok: false, error: "Accesso richiesto." }, 401);
+  const { data: admin } = await supabase.from("amministratori").select("user_id").eq("user_id", uid).maybeSingle();
+  if (!admin) return risposta({ ok: false, error: "Solo per amministratori." }, 403);
+
+  const azione = String(richiesta?.azione ?? "");
+  const tabella = String(richiesta?.tabella ?? "");
+  const id = String(richiesta?.id ?? "");
+  const cfg = TAVOLE[tabella];
+  if (!cfg || !TABELLE_MODIFICA[tabella] || !/^[0-9a-f-]{36}$/i.test(id)) {
+    return risposta({ ok: false, error: "Contenuto non valido." }, 400);
+  }
+  const conPresa = tabella === "segnalazioni" || tabella === "animali";
+  const ammesse = ["ok", "no", "rim", ...(cfg.fb ? ["fb"] : []), ...(cfg.risolvibile ? ["done"] : []), ...(conPresa ? ["presa", "risp"] : [])];
+  if (!ammesse.includes(azione)) return risposta({ ok: false, error: "Azione non disponibile per questo contenuto." }, 400);
+
+  let esito: string;
+  if (azione === "presa") {
+    const { data: rec } = await supabase.from(tabella)
+      .update({ stato: "in_carico", moderato_at: new Date().toISOString() })
+      .eq("id", id).in("stato", ["in_attesa", "pubblicata"]).select("user_id").maybeSingle();
+    if (!rec) return risposta({ ok: false, error: "Già gestito." }, 409);
+    await pubblicaFotoSeServe(supabase, tabella, id);
+    await pushUtente(supabase, (rec as any).user_id, {
+      title: "📥 Presa in carico",
+      body: "La tua segnalazione è stata presa in carico. Ti aggiorneremo sugli sviluppi.",
+      url: tabella === "animali" ? "/app/animali" : "/app/segnalazioni",
+    });
+    esito = "📥 PRESA IN CARICO";
+  } else if (azione === "risp") {
+    const testo = String(richiesta?.risposta ?? "").trim().slice(0, 1000);
+    if (!testo) return risposta({ ok: false, error: "Scrivi l'aggiornamento." }, 400);
+    const { data: rec } = await supabase.from(tabella)
+      .update({ risposta: testo, risposta_at: new Date().toISOString() })
+      .eq("id", id).select("user_id").maybeSingle();
+    await pushUtente(supabase, (rec as any)?.user_id, {
+      title: "🔔 Aggiornamento", body: testo, url: tabella === "animali" ? "/app/animali" : "/app/segnalazioni",
+    });
+    esito = "✍️ AGGIORNAMENTO INVIATO";
+  } else {
+    const modificato = typeof richiesta?.testo === "string";
+    if (modificato) {
+      if (azione !== "ok" && azione !== "fb") return risposta({ ok: false, error: "La modifica vale solo per approvare." }, 400);
+      const salvato = await applicaModifica(supabase, tabella, id, richiesta.testo);
+      if (!salvato.ok) return risposta({ ok: false, error: salvato.errore }, 400);
+    }
+    esito = (await modera(supabase, azione, tabella, cfg, id, modificato)).esito + (modificato ? " (testo corretto)" : "");
+  }
+
+  // Nel chat del bot la scheda di questo contenuto resta con i bottoni: almeno si sa che è gestito.
+  await tg("sendMessage", { chat_id: CHAT, text: `📱 Dall'app · ${cfg.titolo}\n— ${esito}\nid ${id.slice(0, 8)}` });
+  return risposta({ ok: true, esito });
 }
 
 Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_APP });
   let body: any = {};
   try {
     body = await req.json();
   } catch {
     /* no body */
   }
+
+  if (body.admin_app) return await azioneDaApp(req, body.admin_app);
 
   // --- 0) Admin: ri-registra il webhook Telegram col secret corrente (MOD_SECRET) ---
   // Da usare dopo aver ruotato MOD_SECRET: la funzione usa il bot token che ha in env,
@@ -999,6 +1275,43 @@ Deno.serve(async (req) => {
       const n = await broadcastEmergenza(supabase, msg.slice(0, 500), liv);
       const et = liv === "emergenza" ? "🚨 Emergenza" : "📢 Avviso";
       await tg("sendMessage", { chat_id: body.message.chat.id, text: `${et} pubblicato in Home.\nNotifiche push inviate: ${n}.\nPer chiudere: /stop_emergenza` });
+      return new Response("ok");
+    }
+
+    // ✏️ Testo corretto: l'admin ha toccato "Modifica e approva" / "Modifica + FB" e risponde al
+    // messaggio col marcatore [#MOD <ok|fb> <tabella> <id> <scheda>]. Salva e approva.
+    const mMod = replyText.match(MARCATORE_MODIFICA);
+    if (mMod && TAVOLE[mMod[2]]) {
+      const [, azione, tab, rid, scheda] = mMod;
+      const chat = body.message.chat.id;
+      const raw = String(body.message.text).trim();
+      if (raw === "-") {
+        await tg("sendMessage", { chat_id: chat, text: "Modifica annullata: la scheda resta da moderare." });
+        return new Response("ok");
+      }
+      const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
+      const salvato = await applicaModifica(supabase, tab, rid, raw);
+      if (!salvato.ok) {
+        await tg("sendMessage", {
+          chat_id: chat,
+          text: `⚠️ ${salvato.errore}
+Puoi rispondere di nuovo al messaggio di modifica.`,
+        });
+        return new Response("ok");
+      }
+      const { esito, reply_markup } = await modera(supabase, azione, tab, TAVOLE[tab], rid, true);
+      // La scheda originale perde i bottoni (è gestita); l'esito con Risolta/Rimuovi arriva qui sotto.
+      await tg("editMessageReplyMarkup", {
+        chat_id: chat, message_id: Number(scheda), reply_markup: { inline_keyboard: [] },
+      });
+      await tg("sendMessage", {
+        chat_id: chat,
+        reply_to_message_id: Number(scheda),
+        allow_sending_without_reply: true,
+        disable_web_page_preview: true,
+        text: `— ✏️ ${esito} con il testo corretto:\n\n${salvato.testo.slice(0, 3500)}`,
+        reply_markup,
+      });
       return new Response("ok");
     }
 
@@ -1108,6 +1421,7 @@ Deno.serve(async (req) => {
           { command: "news", description: "News pendenti" },
           { command: "stats", description: "Statistiche" },
           { command: "utenti", description: "Utenti: cerca, sospendi, riattiva" },
+          { command: "limbo", description: "Contenuti fermati dal filtro parole" },
           { command: "comunicati", description: "Comunicati stampa in attesa e pubblicati" },
           { command: "emergenza", description: "Avviso di emergenza (rosso + sirena)" },
           { command: "avviso", description: "Avviso di pubblica utilità (verde)" },
@@ -1134,6 +1448,8 @@ Deno.serve(async (req) => {
     } else if (txt === "/news") {
       const supabase = createClient(SUPABASE_URL, SERVICE_KEY);
       await inviaGestioneNews(supabase);
+    } else if (txt === "/limbo") {
+      await inviaLimbo(createClient(SUPABASE_URL, SERVICE_KEY), tg, CHAT);
     } else if (txt === "/comunicati") {
       await inviaGestioneComunicati(createClient(SUPABASE_URL, SERVICE_KEY));
     }
@@ -1162,6 +1478,7 @@ Deno.serve(async (req) => {
       else if (what === "news") await inviaGestioneNews(supabase);
       else if (what === "stats") await inviaStats();
       else if (what === "utenti") await inviaUtenti(supabase);
+      else if (what === "limbo") await inviaLimbo(supabase, tg, CHAT);
       else if (what === "com") await inviaGestioneComunicati(supabase);
       else if (what === "emerg") {
         await tg("sendMessage", {
@@ -1201,6 +1518,38 @@ Deno.serve(async (req) => {
     }
     // Utenti: sospendi / sospendi e nascondi (con conferma) / riattiva
     if (await gestisciAzioneUtente(supabase, tg, cq, action, parti[1] ?? "")) {
+      return new Response("ok");
+    }
+
+    // Limbo: 🔓 Rilascia (lib:<tabella>:<id>) · 🗑 Scarta (lsc:<tabella>:<id>)
+    if ((action === "lib" || action === "lsc") && TABELLE_LIMBO[parti[1]]) {
+      const tab = parti[1];
+      const rid = parti[2];
+      const m = cq.message;
+      if (action === "lsc") {
+        const ok = await scartaDaLimbo(supabase, tab, rid);
+        await tg("answerCallbackQuery", { callback_query_id: cq.id, text: ok ? "Scartato 🗑" : "Già gestito" });
+        if (m) await tg("editMessageText", { chat_id: m.chat.id, message_id: m.message_id, text: `${m.text || ""}\n\n— ${ok ? "🗑 SCARTATO" : "già gestito"}` });
+        return new Response("ok");
+      }
+      const riga = await rilasciaDaLimbo(supabase, tab, rid);
+      if (!riga) {
+        await tg("answerCallbackQuery", { callback_query_id: cq.id, text: "Già gestito" });
+        return new Response("ok");
+      }
+      await tg("answerCallbackQuery", { callback_query_id: cq.id, text: "Rilasciato 🔓" });
+      if (m) await tg("editMessageText", { chat_id: m.chat.id, message_id: m.message_id, text: `${m.text || ""}\n\n— 🔓 RILASCIATO: scheda di moderazione qui sotto` });
+      // La scheda che sarebbe arrivata al momento dell'invio, se il filtro non l'avesse fermato.
+      if (tab === "segnalazioni" || tab === "animali") {
+        const { cfg } = cfgPer(tab);
+        await notificaAdmin(tab, cfg, riga);
+      } else if (tab === "feedback") {
+        await tg("sendMessage", { chat_id: CHAT, text: "🔓 Suggerimento rilasciato: lo trovi con /richieste insieme agli altri da gestire." });
+      } else {
+        const email = await emailDi(supabase, riga.user_id ?? null, new Map());
+        const s = schedaRilasciato(tab, riga, email);
+        await tg("sendMessage", { chat_id: CHAT, text: s.text, reply_markup: s.reply_markup });
+      }
       return new Response("ok");
     }
 
@@ -1301,6 +1650,16 @@ Deno.serve(async (req) => {
       return new Response("ok");
     }
 
+    // ✏️ Modifica e approva (mod:<tabella>:<id>) · ✏️ Modifica + FB (modfb:<tabella>:<id>):
+    // il bot manda il testo da correggere; l'approvazione arriva con la risposta (ramo messaggi, [#MOD …]).
+    if (action === "mod" || action === "modfb") {
+      const esitoRichiesta = await chiediModifica(
+        supabase, tg, cq.message.chat.id, parti[1], parti[2], action === "modfb", cq.message.message_id,
+      );
+      await tg("answerCallbackQuery", { callback_query_id: cq.id, text: esitoRichiesta });
+      return new Response("ok");
+    }
+
     // formato nuovo: action:tabella:id — vecchio (retro-compat): action:id (= segnalazioni)
     const { nome: tabella, cfg } = cfgPer(parti.length >= 3 ? parti[1] : "segnalazioni");
     const id = parti.length >= 3 ? parti[2] : parti[1];
@@ -1311,9 +1670,12 @@ Deno.serve(async (req) => {
         .from(tabella)
         .update({ stato: "in_carico", moderato_at: new Date().toISOString() })
         .eq("id", id)
+        .neq("stato", "in_carico")   // già in carico: niente seconda notifica all'autore
         .select("user_id")
-        .single();
-      if (cfg.prendibile) {
+        .maybeSingle();
+      // Una segnalazione presa in carico è visibile a tutti: la foto va pubblicata.
+      if (rec) await pubblicaFotoSeServe(supabase, tabella, id);
+      if (rec) {
         await pushUtente(supabase, (rec as any)?.user_id, {
           title: "📥 Presa in carico",
           body: "La tua segnalazione è stata presa in carico. Ti aggiorneremo sugli sviluppi.",
@@ -1322,13 +1684,11 @@ Deno.serve(async (req) => {
       await tg("answerCallbackQuery", { callback_query_id: cq.id, text: "Presa in carico 📥" });
       const m = cq.message;
       if (m) {
-        const riga: { text: string; callback_data: string }[] = [
-          { text: "✅ Approva", callback_data: `ok:${tabella}:${id}` },
-        ];
-        if (cfg.fb) riga.push({ text: "📘 Approva + FB", callback_data: `fb:${tabella}:${id}` });
-        const reply_markup = {
-          inline_keyboard: [riga, [{ text: "🚫 Rifiuta", callback_data: `no:${tabella}:${id}` }]],
-        };
+        // Dopo la presa in carico resta tutto tranne "Presa in carico" (l'aggiornamento serve ancora).
+        const reply_markup = tastieraModerazione(tabella, id, { fb: cfg.fb, prendibile: true });
+        reply_markup.inline_keyboard = reply_markup.inline_keyboard
+          .map((r) => r.filter((b) => !b.callback_data.startsWith("presa:")))
+          .filter((r) => r.length);
         const suffix = `\n\n— 📥 PRESA IN CARICO`;
         if (m.photo) {
           await tg("editMessageCaption", { chat_id: m.chat.id, message_id: m.message_id, caption: `${m.caption || ""}${suffix}`, reply_markup });
@@ -1339,120 +1699,11 @@ Deno.serve(async (req) => {
       return new Response("ok");
     }
 
-    const isPub = action === "ok" || action === "fb";
-    const isDone = action === "done";
-    const isRim = action === "rim"; // rimuovi un record già pubblicato (lo riporta a "rifiutato")
-    const stato = isPub ? cfg.statoPub : isDone ? "risolta" : cfg.statoRej;
-
-    // segnalazioni/animali/luoghi_proposti hanno user_id (eventi/news no): lì leggiamo lo user per
-    // la push. Per luoghi_proposti leggiamo anche "tipo" per mandare la notifica alla sezione giusta
-    // (Sport per società/impianti, Comunità per associazioni).
-    let userId: string | null = null;
-    let tipoLuogo: string | null = null;
-    let fotoDaCancellare: string | null = null;
-    if (cfg.prendibile) {
-      const cols = tabella === "luoghi_proposti"
-        ? "user_id,tipo"
-        : (cfg.bucket ? "user_id,foto_path" : "user_id");
-      const { data: rec } = await supabase
-        .from(tabella)
-        .update({ stato, moderato_at: new Date().toISOString() })
-        .eq("id", id)
-        .select(cols)
-        .single();
-      userId = (rec as any)?.user_id ?? null;
-      tipoLuogo = (rec as any)?.tipo ?? null;
-      fotoDaCancellare = (rec as any)?.foto_path ?? null;
-    } else {
-      await supabase
-        .from(tabella)
-        .update({ stato, moderato_at: new Date().toISOString() })
-        .eq("id", id);
-    }
-
-    // Cancella la foto dallo Storage quando non deve più esistere. Fino al 14/08/2026 il rifiuto
-    // cambiava solo lo stato: il file restava scaricabile per sempre, e sono proprio le foto
-    // rifiutate — scartate perché mostravano volti o targhe — quelle che non devono sopravvivere.
-    // Regole scelte: si cancella su ogni rifiuto/rimozione, e per gli ANNUNCI ANIMALI
-    // anche quando si chiudono come risolti (l'animale è stato ritrovato, la foto ha esaurito lo
-    // scopo). Le foto delle segnalazioni risolte restano: servono per il "prima e dopo".
-    if (cfg.bucket && fotoDaCancellare) {
-      const daRimuovere = !isPub && (stato === cfg.statoRej || (tabella === "animali" && isDone));
-      if (daRimuovere) {
-        const { error } = await supabase.storage.from(cfg.bucket).remove([fotoDaCancellare]);
-        if (error) {
-          // Non blocca la moderazione, ma va saputo: un file rimasto è un file scaricabile.
-          await tg("sendMessage", {
-            chat_id: CHAT,
-            text: `⚠️ Stato aggiornato, ma la foto non è stata cancellata.\n${cfg.bucket}/${fotoDaCancellare}\n${error.message}`,
-          });
-        }
-      }
-    }
-
-    // "Approva + FB" (solo segnalazioni): rileggi la riga e pubblicala sulla pagina Facebook.
-    if (action === "fb" && cfg.fb) {
-      const { data } = await supabase.from(tabella).select("*").eq("id", id).single();
-      if (data) await postaSuFacebook(data, tabella);
-    }
-
-    // Notifica push all'utente sul cambio di stato della sua segnalazione/annuncio/proposta.
-    if (cfg.prendibile) {
-      const msgUtente: Record<string, { title: string; body: string }> = {
-        pubblicata: { title: "✅ Segnalazione pubblicata", body: "La tua segnalazione è stata approvata e pubblicata in bacheca." },
-        rifiutata: {
-          title: isRim ? "Segnalazione rimossa" : "Segnalazione non approvata",
-          body: isRim ? "La tua segnalazione è stata rimossa dalla bacheca." : "La tua segnalazione non è stata approvata.",
-        },
-        risolta: { title: "🏁 Segnalazione risolta", body: "La tua segnalazione è stata segnata come risolta. Grazie!" },
-        pubblicato: { title: "✅ Proposta pubblicata", body: "La tua proposta è stata approvata: la trovi ora sulla mappa." },
-        rifiutato: {
-          title: isRim ? "Proposta rimossa" : "Proposta non approvata",
-          body: isRim ? "La tua proposta è stata rimossa dalla mappa." : "La tua proposta non è stata approvata.",
-        },
-      };
-      const m = msgUtente[stato];
-      // Deep-link corretto per tabella (il default di pushUtente punta a /app/segnala).
-      const url = tabella === "animali" ? "/app/animali"
-        : tabella === "luoghi_proposti" ? (tipoLuogo === "associazione" ? "/app/comunita" : "/app/sport")
-        : undefined;
-      if (m) await pushUtente(supabase, userId, { ...m, url });
-    }
-
-    const avviso =
-      action === "fb"
-        ? "Pubblicata ✅ + Facebook 📘"
-        : isPub
-          ? "Pubblicato ✅"
-          : isDone
-            ? "Risolto ✔️"
-            : isRim
-              ? "Rimosso 🗑️"
-              : "Rifiutato 🚫";
+    const { avviso, esito, reply_markup } = await modera(supabase, action, tabella, cfg, id);
     await tg("answerCallbackQuery", { callback_query_id: cq.id, text: avviso });
 
     const msg = cq.message;
     if (msg) {
-      const esito =
-        action === "fb"
-          ? "✅ PUBBLICATA + 📘 FACEBOOK"
-          : isPub
-            ? "✅ PUBBLICATO"
-            : isDone
-              ? "✔️ RISOLTO"
-              : isRim
-                ? "🗑️ RIMOSSO"
-                : "🚫 RIFIUTATO";
-      // Dopo la pubblicazione restano i bottoni "Risolto/a" (se previsto) + "Rimuovi";
-      // dopo rifiuto/risoluzione/rimozione nessun bottone.
-      const riga: { text: string; callback_data: string }[] = [];
-      if (isPub && cfg.risolvibile) {
-        riga.push({ text: cfg.etichettaRisolto, callback_data: `done:${tabella}:${id}` });
-      }
-      if (isPub) {
-        riga.push({ text: "🗑️ Rimuovi", callback_data: `rim:${tabella}:${id}` });
-      }
-      const reply_markup = { inline_keyboard: riga.length ? [riga] : [] };
       if (msg.photo) {
         await tg("editMessageCaption", {
           chat_id: msg.chat.id,
@@ -1477,6 +1728,12 @@ Deno.serve(async (req) => {
     const { nome: tabella, cfg } = cfgPer(body.tabella);
     await notificaAdmin(tabella, cfg, body.record);
     return new Response("ok");
+  }
+
+  // --- 1a) Riepilogo settimanale del limbo (cron del lunedì, docs/cron-limbo-settimanale.sql) ---
+  if (req.headers.get("x-mod-secret") === SECRET && body.limbo_settimanale) {
+    await inviaLimbo(createClient(SUPABASE_URL, SERVICE_KEY), tg, CHAT, true);
+    return Response.json({ ok: true });
   }
 
   // --- 1b) Solleciti: re-notifica i record rimasti in_attesa oltre 3h (loop anti-buco) ---

@@ -6,13 +6,13 @@
 // compare nella sezione Comunicati dell'app.
 //
 // Passa dallo stesso controllo di tutti gli invii (trigger controlla_invio, migration 0076):
-// account sospeso o regolamento non accettato → 403.
+// account sospeso o regolamento non accettato → 403; parole vietate → limbo, nessuna notifica.
 //
 // Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_ADMIN_CHAT_ID.
 // Endpoint pubblico (no x-mod-secret): lo chiama il browser. Deploy con "Verify JWT" OFF.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { rispostaInvioBloccato } from "../_shared/moderazione.ts";
+import { inLimbo, rispostaInvioBloccato, tastieraModerazione } from "../_shared/moderazione.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -87,6 +87,9 @@ Deno.serve(async (req) => {
   if (bloccato) return bloccato;
   if (error || !data) return errore(error?.message ?? "Invio non riuscito.", 500);
 
+  // Filtro parole: in limbo → niente Telegram, e all'utente la risposta di sempre.
+  if (inLimbo(data)) return Response.json({ ok: true }, { headers: cors });
+
   const estratto = testo.length > ESTRATTO_MAX
     ? `${testo.slice(0, ESTRATTO_MAX)}…\n(testo completo: ${testo.length} caratteri)`
     : testo;
@@ -106,12 +109,7 @@ Deno.serve(async (req) => {
       chat_id: CHAT,
       text: messaggio,
       disable_web_page_preview: true,
-      reply_markup: {
-        inline_keyboard: [
-          [{ text: "✅ Pubblica", callback_data: `ok:comunicati:${data.id}` }],
-          [{ text: "🚫 Rifiuta", callback_data: `no:comunicati:${data.id}` }],
-        ],
-      },
+      reply_markup: tastieraModerazione("comunicati", data.id, { verbo: "Pubblica", fb: true }),
     }),
   }).catch(() => null);
   // Telegram risponde 200 anche quando rifiuta: se la scheda non passa, il comunicato resta

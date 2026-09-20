@@ -1,0 +1,66 @@
+# Esempiopoli.city — config Apache per hosting classico (cPanel/FTP)
+# Copiato in dist/ dal build di Vite.
+
+# --- Dietro il proxy di Aruba il TLS è terminato dal proxy: diciamo ad Apache che la
+#     connessione è HTTPS (hardening standard per backend dietro reverse proxy). ---
+<IfModule mod_setenvif.c>
+  SetEnvIf X-Forwarded-Proto "^https$" HTTPS=on
+</IfModule>
+
+# --- Routing SPA: ogni rotta non-file → index.html ---
+# L'app è in una sottocartella: https://www.esempiopoli.example/app/
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /app/
+  # lascia passare file e cartelle reali
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+  # tutto il resto all'app
+  RewriteRule ^ /app/index.html [L]
+</IfModule>
+
+# --- Cache: niente cache per shell/SW (aggiornamenti istantanei),
+#     cache lunga per gli asset con hash nel nome ---
+<IfModule mod_headers.c>
+  <FilesMatch "(sw\.js|registerSW\.js|index\.html|manifest\.webmanifest)$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+  </FilesMatch>
+
+  # --- Header di sicurezza (hardening) ---
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+  # Best-effort: X-ServerName/Server sono iniettati dal PROXY Aruba a valle → in pratica
+  # NON rimovibili da qui (verificato). Per toglierli serve un ticket ad Aruba.
+  Header always unset X-ServerName
+
+  # ⚠️ PERSONALIZZA gli indirizzi qui sotto (Supabase, hosting dei video, statistiche, iframe).
+  # --- Content Security Policy, per ora IN SOLA OSSERVAZIONE (VERIFICA-SICUREZZA S6) ---
+  # Report-Only: il browser non blocca niente, ma segnala cosa bloccherebbe alla Edge Function
+  # csp-report (tabella csp_violazioni, migration 0085). Dopo qualche giorno senza segnalazioni
+  # inattese si cambia il nome dell'header in «Content-Security-Policy» per renderla effettiva.
+  # Elenco delle origini: Supabase (dati, foto, notifiche in tempo reale), hosting Aruba (video),
+  # GoatCounter (statistiche), OpenStreetMap (mappe e indirizzi), Open-Meteo, Open Food Facts
+  # (scanner rifiuti), YouTube (webcam) e WeTraffic (parcheggi). Le immagini arrivano da molte
+  # fonti (eventi, notizie, guida): img-src resta aperto a https.
+  Header always set Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' https://gc.zgo.at; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' blob: https://www.esempiopoli.example https://IL-TUO-PROGETTO.supabase.co; connect-src 'self' https://IL-TUO-PROGETTO.supabase.co wss://IL-TUO-PROGETTO.supabase.co https://ILTUOSITO.goatcounter.com https://nominatim.openstreetmap.org https://api.open-meteo.com https://world.openfoodfacts.org https://www.dati.example.it https://www.esempiopoli.example; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://ESEMPIO.wetraffic.eu; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; report-uri https://IL-TUO-PROGETTO.supabase.co/functions/v1/csp-report"
+
+  # Permessi del browser: fotocamera (scanner rifiuti) e posizione (mappe, segnalazioni) solo per
+  # l'app stessa, mai per gli iframe esterni; microfono e pagamenti a nessuno.
+  Header always set Permissions-Policy "camera=(self), geolocation=(self), microphone=(), payment=(), usb=()"
+</IfModule>
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType text/css "access plus 1 year"
+  ExpiresByType application/javascript "access plus 1 year"
+  ExpiresByType image/png "access plus 1 month"
+  ExpiresByType image/svg+xml "access plus 1 month"
+</IfModule>
+
+# --- Compressione ---
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css application/javascript application/json image/svg+xml
+</IfModule>

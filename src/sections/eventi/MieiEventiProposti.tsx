@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { getMieiEventi, type MioEvento, type StatoProposta } from "./data";
+import { FotoUtente } from "@/shared/img/fotoAttesa";
 
 const STATO: Record<StatoProposta, { label: string; icon: string; colore: string }> = {
   in_attesa: { label: "In verifica", icon: "⏳", colore: "#9a6700" },
   pubblicato: { label: "Pubblicato", icon: "✅", colore: "#1a7f37" },
   rifiutato: { label: "Non approvato", icon: "✖️", colore: "#b3261e" },
+  limbo: { label: "In verifica", icon: "⏳", colore: "#9a6700" },
 };
 
 function quando(iso: string | null): string {
@@ -39,6 +41,9 @@ export function MieiEventiProposti({ user }: { user: User }) {
         return (
           <article key={e.id} className="card segn-card">
             {e.image_url && <img className="segn-foto" src={e.image_url} alt={`Locandina: ${e.titolo}`} loading="lazy" />}
+            {!e.image_url && e.image_attesa && (
+              <FotoUtente className="segn-foto" bucket="eventi" path={e.image_attesa} inAttesa alt={`Locandina: ${e.titolo}`} />
+            )}
             <div className="segn-head">
               <span className="segn-cat">🎉 {e.titolo}</span>
             </div>
