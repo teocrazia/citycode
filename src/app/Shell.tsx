@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { APPS, AppGlyph, appShort } from "@/app/apps";
+import { Icona } from "@/app/icone";
 import { tracciaPagina } from "@/shared/analytics/analytics";
 import { SkeletonLista } from "@/shared/ui/Skeleton";
 import { useLingua, useT } from "@/shared/i18n/lingua";
@@ -71,7 +72,7 @@ export function Shell() {
           le sezioni. Niente più scroll orizzontale della barra. */}
       <nav className="app-nav app-nav-fissa" aria-label="Sezioni">
         <NavLink to="/" end className="nav-item" viewTransition onClick={() => setAltro(false)}>
-          <span className="nav-icon" aria-hidden>🏠</span>
+          <span className="nav-icon" aria-hidden><Icona nome="home" size="1em" /></span>
           <span className="nav-label">Home</span>
         </NavLink>
         {fisse.map((a) => (
@@ -94,7 +95,7 @@ export function Shell() {
           aria-expanded={altro}
           aria-controls="altro-sheet"
         >
-          <span className="nav-icon" aria-hidden>▦</span>
+          <span className="nav-icon" aria-hidden><Icona nome="servizi" size="1em" /></span>
           <span className="nav-label">{t("Altro", "More")}</span>
         </button>
       </nav>

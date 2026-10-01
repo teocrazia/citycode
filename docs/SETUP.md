@@ -20,6 +20,8 @@ npm run dev
    - **A (consigliata)**: esegui nell'SQL Editor `supabase/schema.sql` (tutto lo schema in un
      colpo solo) e poi `supabase/storage.sql` (bucket e policy Storage). Prima sostituisci i
      placeholder `<PROJECT_REF>`, `<PUBLISHABLE_KEY>` e `<MOD_SECRET>` indicati in testa al file.
+     Lo schema consolidato arriva alla migration 0075: dopo, esegui in ordine i file di
+     `supabase/migrations/` dalla `0076` in poi.
    - **B**: esegui i file di `supabase/migrations/` **in ordine** (o con la CLI:
      `npx supabase link` + `npx supabase db push`) — è la storia reale del progetto, stesso
      risultato. Anche qui, nei file `0004` e `0007` sostituisci `<PROJECT_REF>` e

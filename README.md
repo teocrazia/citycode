@@ -24,11 +24,13 @@ città, puoi farlo tu per la tua.**
   tutto compila e gira, ma ogni file di dati è marcato `DATI D'ESEMPIO` e va riempito con i dati
   della tua città.
 
-Così appare l'app appena clonata, con i dati d'esempio di Esempiopoli:
+Così appare l'app appena clonata, con i dati d'esempio di Esempiopoli. La Home ha una testata con
+un colonnato, una barra dei comandi in vetro, la scheda «Oggi» con i dati del giorno e un set di
+icone unico; il tema chiaro e quello scuro seguono il telefono.
 
-| Home | Guida turistica |
-|:---:|:---:|
-| <img src="docs/img/home.png" alt="Home di Esempiopoli.city" width="380"> | <img src="docs/img/guida.png" alt="Guida turistica con i POI d'esempio" width="380"> |
+| Home | Home, tema scuro | Guida turistica |
+|:---:|:---:|:---:|
+| <img src="docs/img/home.png" alt="Home di Esempiopoli.city" width="260"> | <img src="docs/img/home-scura.png" alt="Home di Esempiopoli.city in tema scuro" width="260"> | <img src="docs/img/guida.png" alt="Guida turistica con i POI d'esempio" width="260"> |
 
 ## Cosa c'è dentro
 
@@ -39,7 +41,7 @@ Così appare l'app appena clonata, con i dati d'esempio di Esempiopoli:
 | Mobilità | 🚦 Traffico in tempo reale (TomTom) con notifiche per fascia oraria · 🚧 Traffico in città (incidenti, chiusure e lavori sulla mappa del comune, senza chiamate in più) · 🚆 Treni · 🚌 Autobus · 🔌 Colonnine EV · ⛽ Prezzi carburanti |
 | Vivere la città | 🎉 Eventi (proposte cittadine + aggregazione automatica) · 📰 News (aggregatore multi-fonte con dedup) · 🍽️ Ristoranti · 🎬 Cinema · 🏀 Sport · 🤝 Comunità |
 | Cultura | 🏛️ Guida turistica con POI e audioguida · 📜 Storia · 📚 Rassegne |
-| Infrastruttura | 🛠️ Pannello amministratore nell'app (coda, ricerca, moderazione) · 👤 Account (Google) con cancellazione completa, notifiche push, 8 lingue (IT/EN + AR/ZH/ES/RO/SQ/UK, RTL incluso), dark mode, offline, ricerca globale |
+| Infrastruttura | 📬 «La mia posta»: ogni cittadino ritrova i suoi invii, lo stato e le risposte, e riceve i messaggi della redazione · 🛠️ Pannello amministratore nell'app (coda, ricerca, moderazione, scrivere a un cittadino) · 👤 Account (Google) con cancellazione completa, notifiche push, 8 lingue (IT/EN + AR/ZH/ES/RO/SQ/UK, RTL incluso), dark mode, offline, ricerca globale |
 
 ## Stack
 
@@ -73,7 +75,9 @@ La guida è **[docs/ADATTARE.md](docs/ADATTARE.md)**. In sintesi, le sezioni son
   contenuto editoriale è il vero lavoro umano del fork).
 - **Tier 3 — solo Lombardia**: le integrazioni con l'ecosistema regionale
   [E015](https://www.e015.regione.lombardia.it) (allerte di protezione civile, treni Trenord,
-  qualità dell'aria). Fuori Lombardia si rimuovono o si sostituiscono.
+  qualità dell'aria, colonnine in tempo reale). Fuori Lombardia si rimuovono o si sostituiscono.
+  Per i comuni lombardi c'è una guida a parte: **[docs/E015-LOMBARDIA.md](docs/E015-LOMBARDIA.md)**
+  (come si chiede l'accesso, cosa cambiare, obblighi, errori dei manuali).
 
 I punti da personalizzare sono marcati nel codice con `PERSONALIZZA` e `DATI D'ESEMPIO`.
 

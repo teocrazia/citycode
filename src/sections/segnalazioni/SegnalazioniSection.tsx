@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { SkeletonLista } from "@/shared/ui/Skeleton";
 import { isSupabaseConfigured } from "@/shared/supabase/client";
 import { useAuth } from "@/shared/auth/useAuth";
@@ -15,7 +16,12 @@ type Vista = "bacheca" | "invia" | "inviata" | "mie" | "account";
 export function SegnalazioniSection() {
   const td = useD();
   const { user, loading } = useAuth();
-  const [vista, setVista] = useState<Vista>("bacheca");
+  // La scheda si può aprire da un link: «/segnalazioni?vista=mie» arriva da Account e dalla posta.
+  const [param] = useSearchParams();
+  const richiesta = param.get("vista");
+  const [vista, setVista] = useState<Vista>(
+    richiesta === "mie" || richiesta === "invia" || richiesta === "account" ? richiesta : "bacheca",
+  );
 
   if (!isSupabaseConfigured) {
     return (

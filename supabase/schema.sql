@@ -3,7 +3,9 @@
 -- Generato con `supabase db dump` dal progetto reale, poi sanificato.
 --
 -- È l'alternativa in un colpo solo all'esecuzione in ordine delle migration
--- di supabase/migrations/ (stesso risultato). Prima di eseguirlo nell'SQL
+-- di supabase/migrations/ (stesso risultato) FINO ALLA MIGRATION 0075 (agosto 2026).
+-- ⚠️ Dopo questo file esegui in ordine le migration dalla 0076 in poi: comunicati, pannello admin,
+--    foto e video privati, posta e messaggi e le altre novità arrivate dopo. Prima di eseguirlo nell'SQL
 -- Editor del TUO progetto sostituisci i placeholder:
 --   <PROJECT_REF>      il ref del tuo progetto (Settings → General)
 --   <PUBLISHABLE_KEY>  la publishable/anon key (Settings → API)

@@ -16,6 +16,8 @@ export type Azione = "ok" | "fb" | "no" | "done" | "rim" | "presa" | "risp";
 export interface Contenuto {
   tabella: Tabella;
   id: string;
+  /** Account di chi ha inviato: serve per scrivergli (migration 0088). */
+  user_id: string | null;
   stato: string;
   categoria: string | null;
   titolo: string | null;
@@ -136,3 +138,28 @@ export async function impostaSospensione(userId: string, sospeso: boolean, motiv
 
 /** Bucket della foto di un contenuto: tabella e bucket hanno lo stesso nome. */
 export const bucketDi = (c: Contenuto): string => c.tabella;
+
+/** Scrive un messaggio a un cittadino: compare nella sua posta in app e gli arriva una notifica. */
+export async function scriviAUtente(
+  userId: string,
+  testo: string,
+  contesto?: { tabella: string; id: string },
+): Promise<string> {
+  if (!supabase) throw new Error("Servizio non disponibile.");
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Devi aver effettuato l'accesso.");
+  const r = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/segnalazioni-moderazione`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    body: JSON.stringify({
+      admin_app: {
+        azione: "scrivi", utente: userId, testo,
+        contesto: contesto?.tabella, contesto_id: contesto?.id,
+      },
+    }),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.ok) throw new Error(d.error ?? "Invio non riuscito.");
+  return d.esito as string;
+}

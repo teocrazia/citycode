@@ -98,11 +98,17 @@ Deno.serve(async (req) => {
   // Utente proponente dal token JWT (non spoofabile). OBBLIGATORIO da settembre 2026: senza un
   // account non si possono applicare regolamento e sospensioni, quindi niente proposte anonime.
   let user_id: string | null = null;
+  let account: string | null = null;
+  let nomeAccount: string | null = null;
   const authz = req.headers.get("Authorization");
   if (authz?.startsWith("Bearer ")) {
     try {
       const { data: u } = await supa.auth.getUser(authz.slice(7));
       user_id = u.user?.id ?? null;
+      // Nome e email dell'account: nella scheda di moderazione servono a capire CHI propone,
+      // perché «proposto da» è un campo scritto a mano e può dire qualsiasi cosa.
+      account = u.user?.email ?? null;
+      nomeAccount = (u.user?.user_metadata?.full_name ?? u.user?.user_metadata?.name ?? null) as string | null;
     } catch { /* token non valido → user_id resta null */ }
   }
 
@@ -157,7 +163,8 @@ Deno.serve(async (req) => {
     `Quando: ${quando}\n` +
     (luogo ? `Luogo: ${luogo}\n` : "") +
     (descrizione ? `Descrizione: ${descrizione}\n` : "") +
-    (proposto_da ? `Proposto da: ${proposto_da}` : "");
+    (proposto_da ? `Proposto da: ${proposto_da}\n` : "") +
+    `Account: ${[nomeAccount, account].filter(Boolean).join(" · ") || "(non disponibile)"}`;
   const reply_markup = tastieraModerazione("eventi", data.id, { fb: true });
   // ⚠️ Telegram accetta al massimo 1024 caratteri di didascalia su una foto (contro i 4096 di un
   // messaggio di testo). Superata la soglia rifiuta l'invio — e prima questo codice non guardava

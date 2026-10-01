@@ -1121,6 +1121,29 @@ async function azioneDaApp(req: Request, richiesta: any): Promise<Response> {
   if (!admin) return risposta({ ok: false, error: "Solo per amministratori." }, 403);
 
   const azione = String(richiesta?.azione ?? "");
+
+  // «Scrivi al cittadino»: un messaggio che compare nella sua posta in app (migration 0087).
+  // Non è legato per forza a un contenuto: il contesto serve solo ad aprire la cosa giusta.
+  if (azione === "scrivi") {
+    const destinatario = String(richiesta?.utente ?? "");
+    const testo = String(richiesta?.testo ?? "").trim().slice(0, 1000);
+    const contesto = richiesta?.contesto ? String(richiesta.contesto) : null;
+    const contestoId = richiesta?.contesto_id ? String(richiesta.contesto_id) : null;
+    if (!/^[0-9a-f-]{36}$/i.test(destinatario)) return risposta({ ok: false, error: "Destinatario non valido." }, 400);
+    if (!testo) return risposta({ ok: false, error: "Scrivi il messaggio." }, 400);
+    const { error } = await supabase.from("messaggi").insert({
+      user_id: destinatario, testo, scritto_da: uid,
+      contesto: contesto && TAVOLE[contesto] ? (contesto === "luoghi" ? "luoghi_proposti" : contesto) : null,
+      contesto_id: contestoId && /^[0-9a-f-]{36}$/i.test(contestoId) ? contestoId : null,
+    });
+    if (error) return risposta({ ok: false, error: error.message }, 500);
+    await pushUtente(supabase, destinatario, {
+      title: "✉️ Messaggio da Esempiopoli.city", body: testo.slice(0, 120), url: "/app/posta",
+    });
+    await tg("sendMessage", { chat_id: CHAT, text: `📱 Dall'app · messaggio a un cittadino\n${testo.slice(0, 200)}` });
+    return risposta({ ok: true, esito: "✉️ MESSAGGIO INVIATO" });
+  }
+
   const tabella = String(richiesta?.tabella ?? "");
   const id = String(richiesta?.id ?? "");
   const cfg = TAVOLE[tabella];

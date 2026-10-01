@@ -6,9 +6,12 @@ import { ESTATE_IN_CASTELLO, isDuplicatoCastello } from "./estateInCastello";
 
 const COLS = "id,titolo,descrizione,luogo,inizio,fine,fonte,url,image_url";
 
-// Un evento è "passato" quando il suo momento (fine se c'è, altrimenti inizio) è oltre
-// 48h fa. Fino a 48h dopo resta tra gli eventi "in arrivo"; poi va in archivio.
-const SOGLIA_MS = 48 * 3600 * 1000;
+// Un evento resta tra quelli "in arrivo" finché non è finito: conta la fine, se c'è, altrimenti
+// l'inizio. Si tiene un margine di 3 ore, il tempo di una serata, così un incontro cominciato alle
+// 21 non sparisce mentre è ancora in corso. Dopo va in archivio.
+// Prima il margine era di 48 ore: la sera del 20 settembre risultavano "in arrivo" 15 eventi già
+// passati, tra cui una presentazione del 18 (segnalato da Matteo).
+const SOGLIA_MS = 3 * 3600 * 1000;
 
 /** Momento di riferimento dell'evento (fine se presente, altrimenti inizio) in ms epoch. */
 function momento(e: Evento): number {

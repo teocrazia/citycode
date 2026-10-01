@@ -52,6 +52,9 @@ Lombardia: un comune lombardo può riusare queste integrazioni cambiando i propr
 (previa **richiesta di fruizione al TMB E015**, che valuta e valida l'app). Fuori Lombardia questo
 blocco va ignorato o rimosso.
 
+**Guida completa per i comuni lombardi: [E015-LOMBARDIA.md](E015-LOMBARDIA.md)** — come si chiede
+l'accesso, cosa cambiare in ogni integrazione, gli obblighi che il TMB controlla e gli errori dei manuali.
+
 | Sezione | Nota |
 |---|---|
 | 🛰️ Allerte di Protezione Civile | Zone omogenee per rischio (idro-meteo, neve, incendi) — concetto specifico lombardo |
@@ -69,6 +72,42 @@ protocollo annotato nei commenti delle Edge Functions, che riflette il comportam
 
 `account`, `legal`, `feedback`, `home`, i18n, notifiche push — generiche: cambiano solo testi e
 branding (nome app, colori, policy, contatti), nessuna integrazione da riscrivere.
+
+## Novità di ottobre 2026
+
+### Nuova Home e icone
+
+- **Testata** (`src/sections/home/Testata.tsx`): fascia blu con un colonnato in basso e la barra dei
+  comandi in vetro (logo, lingua, posta, account). Il colonnato è una maschera SVG ripetuta in
+  `.ht-portici` dentro `src/app/styles.css`: cambia il tracciato `path` per disegnare il profilo
+  della tua piazza (archi, portici, tetti), oppure togli il blocco per una fascia liscia. La barra in
+  vetro è usata solo qui e nella barra in basso: il resto dell'app resta su fondi pieni, per la
+  leggibilità.
+- **Scheda «Oggi»** (`SchedaOggi.tsx`): rifiuti della via salvata, farmacia di turno, aria,
+  traffico, ognuno con il dato e non solo il link. Le righe senza dati si nascondono da sole.
+- **«Per te»** (`CosaFareOggi.tsx`): quattro scorciatoie.
+- **Icone** (`src/app/icone.tsx`): un set unico disegnato dentro l'app al posto delle emoji, uguale
+  su iPhone e Android. I tracciati vengono da [Tabler Icons](https://tabler.io/icons) (licenza
+  MIT): per aggiungerne una copi il `path` nella mappa `TRACCIATI` e la usi con `ic` in `apps.tsx`.
+- **Ordine dei servizi**: lo decide l'ordine dell'array `APPS` in `src/app/apps.tsx`. In testa
+  quello che si usa ogni giorno, in coda le sezioni temporanee.
+
+### La mia posta e i messaggi ai cittadini
+
+`/posta`: ogni cittadino ritrova tutto quello che ha inviato (segnalazioni, annunci, eventi,
+luoghi, comunicati, suggerimenti), diviso per tipo, con lo stato e le risposte della redazione.
+Il pulsante nella testata mostra un pallino con il numero delle novità.
+
+Dal pannello admin si può scrivere a una persona («✉️ Scrivi» sulle schede e nella scheda Utenti):
+il messaggio arriva nella sua posta con una notifica push. È un avviso, non una chat.
+
+Migration: `0086_mia_posta.sql`, `0087_messaggi_utente.sql`, `0088_admin_contenuti_autore.sql`.
+Va ridistribuita la Edge Function `segnalazioni-moderazione` (azione `scrivi`).
+
+### Guida E015 per i comuni lombardi
+
+**[E015-LOMBARDIA.md](E015-LOMBARDIA.md)**: come si chiede l'accesso, cosa cambiare in ogni
+integrazione, gli obblighi che il TMB controlla e gli errori dei manuali incontrati sul campo.
 
 ## Novità di questa versione (settembre 2026)
 

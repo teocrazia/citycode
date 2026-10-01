@@ -8,12 +8,12 @@
   --blue-bright: #5a7ed0; /* accento più vivo per i gradienti */
   --blue-sky: #84a4e4;    /* tinta chiara per highlight */
   --blue-tint: #eaeef7;
-  --cream: #e7e7db;
-  --cream-soft: #f1f1e8;
+  --cream: #f5f6fa;
+  --cream-soft: #eef1f8;
   --card: #ffffff;
   --ink: #1c2540;
-  --muted: #6b7088;
-  --border: #dedfd2;
+  --muted: #545c73;
+  --border: #e6e9f3;
 
   /* Gradienti firma (entro la palette blu) */
   --grad-blue: linear-gradient(135deg, #5a7ed0 0%, #4867a8 52%, #36508a 100%);
@@ -146,8 +146,8 @@ h3,
   display: flex;
   gap: 2px;
   overflow-x: auto;
-  background: rgba(252, 252, 250, 0.92);
-  backdrop-filter: saturate(120%) blur(20px);
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: saturate(150%) blur(24px);
   -webkit-backdrop-filter: saturate(120%) blur(20px);
   border-top: 1px solid rgba(255, 255, 255, 0.7);
   box-shadow: 0 -1px 0 var(--border), 0 -8px 24px rgba(28, 37, 64, 0.06);
@@ -3701,13 +3701,14 @@ textarea.onb-input {
 /* ---------------------------------------------------------------------------------------------
    Sottopancia della Home: riga che scorre con segnalazioni, animali, eventi
    --------------------------------------------------------------------------------------------- */
-.stp { margin-top: 12px; }
+.stp { margin: 26px 0 22px; }
 .stp-barra {
   display: flex;
   align-items: stretch;
   border-radius: var(--r-md);
   overflow: hidden;
-  background: var(--blue-deep);
+  /* Stesso blu della fascia dei portici: la barra appartiene alla testata, non al fondo pagina. */
+  background: linear-gradient(180deg, var(--blue) 0%, var(--blue-bright) 100%);
   box-shadow: var(--shadow);
   min-height: 40px;
 }
@@ -3886,3 +3887,289 @@ a.tch-card { text-decoration: none; color: inherit; box-sizing: border-box; }
 }
 .media-foto { background: var(--blue-tint); }
 .media-video { display: block; width: 100%; max-height: 320px; background: #000; }
+
+/* =============================================================================
+   HOME — proposta G1 (settembre 2026): testata con un colonnato (da adattare alla piazza della tua città),
+   vetro solo sulle barre che galleggiano, scheda «Oggi» con i dati veri.
+   ============================================================================= */
+
+.ht {
+  position: relative;
+  /* esce dal padding di .page per toccare i bordi dello schermo */
+  margin: -18px -16px 16px;
+  padding: calc(52px + env(safe-area-inset-top)) 20px 0;
+  min-height: 168px;
+}
+.ht-cielo {
+  pointer-events: none;
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(150px + env(safe-area-inset-top));
+  background: linear-gradient(180deg, var(--blue) 0%, var(--blue-bright) 100%);
+}
+.ht-portici {
+  pointer-events: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(94px + env(safe-area-inset-top));
+  height: 56px;
+  background: var(--cream);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='39' height='56'%3E%3Cpath d='M5 56 V28 A14.5 14.5 0 0 1 34 28 V56 Z' fill='black'/%3E%3C/svg%3E") repeat-x left bottom / 39px 56px;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='39' height='56'%3E%3Cpath d='M5 56 V28 A14.5 14.5 0 0 1 34 28 V56 Z' fill='black'/%3E%3C/svg%3E") repeat-x left bottom / 39px 56px;
+}
+
+/* Barra dei comandi in vetro: uno dei due soli punti con questo materiale (l'altro è .app-nav) */
+.ht-barra {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 50px;
+  padding: 0 8px 0 14px;
+  border-radius: 25px;
+  background: rgba(255, 255, 255, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 6px 22px rgba(18, 25, 46, 0.14);
+  -webkit-backdrop-filter: blur(26px) saturate(1.5);
+  backdrop-filter: blur(26px) saturate(1.5);
+  color: var(--ink);
+}
+.ht-marchio {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+  font-family: "Space Grotesk", Inter, sans-serif;
+  font-weight: 600;
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.ht-marchio img { border-radius: 6px; }
+.ht-tondo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 44px;
+  height: 40px;
+  padding: 0 10px;
+  border-radius: 20px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--ink);
+  font-size: 18px;
+  text-decoration: none;
+}
+.ht-lingua {
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding-right: 6px;
+  appearance: none;
+  max-width: 74px;
+}
+.ht-accedi { font-size: 15px; font-weight: 600; }
+.ht-accedi-txt { font-size: 14px; }
+
+.ht-saluto {
+  position: relative;
+  margin: 64px 2px 2px;
+  font-family: "Space Grotesk", Inter, sans-serif;
+  font-size: 31px;
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+.ht-sotto { position: relative; margin: 0 2px; font-size: 15px; color: var(--muted); }
+
+/* ---- Scheda «Oggi a Esempiopoli» ---- */
+.oggi {
+  margin: 12px 0 0;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+.oggi-testa {
+  margin: 0;
+  padding: 13px 16px 9px;
+  font-family: "Space Grotesk", Inter, sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+}
+.oggi-riga {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+  color: inherit;
+  text-decoration: none;
+}
+.oggi-ic {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--blue-tint);
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+}
+.oggi-tx { flex: 1; min-width: 0; }
+.oggi-et { display: block; font-size: 12px; color: var(--muted); }
+.oggi-va {
+  display: block;
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.oggi-va.is-allerta { color: #b3261e; }
+.oggi-punto {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 4px;
+  background: #1f7a4a;
+  vertical-align: 1px;
+}
+.oggi-fr { color: var(--muted); font-size: 20px; line-height: 1; }
+
+/* ---- «Per te»: quattro scorciatoie grandi ---- */
+.pertile-titolo {
+  margin: 20px 4px 10px;
+  font-family: "Space Grotesk", Inter, sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+}
+.pertile-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 9px;
+  /* stacco dalla griglia dei servizi anche quando i riquadri in mezzo (avvisi, antismog) sono vuoti */
+  margin-bottom: 22px;
+}
+.pertile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+  color: inherit;
+  text-decoration: none;
+}
+.pertile-ic {
+  width: 100%;
+  aspect-ratio: 1;
+  max-height: 64px;
+  border-radius: 20px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  display: grid;
+  place-items: center;
+  font-size: 25px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .ht-barra {
+    background: rgba(31, 40, 66, 0.62);
+    border-color: rgba(157, 182, 238, 0.18);
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
+    color: var(--ink);
+  }
+  .ht-tondo { background: rgba(255, 255, 255, 0.08); }
+  .ht-cielo { background: linear-gradient(180deg, #1b2540 0%, #16203a 100%); }
+}
+
+/* ---- «La mia posta»: inbox degli invii del cittadino (settembre 2026) ---- */
+.ht-posta { position: relative; }
+.ht-pallino {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #b3261e;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+.posta-gruppo { margin-top: 20px; }
+.posta-gruppo-tit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 2px 8px;
+  font-family: "Space Grotesk", Inter, sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+}
+.posta-gruppo-ic { color: var(--blue-dark); display: inline-flex; }
+.posta-conta {
+  margin-left: auto;
+  font: 500 12px Inter;
+  color: var(--muted);
+  background: var(--blue-tint);
+  border-radius: 99px;
+  padding: 2px 9px;
+}
+.posta-voce {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  color: inherit;
+  text-decoration: none;
+}
+.posta-voce.is-nuova { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue) inset; }
+.posta-riga1 { display: flex; align-items: baseline; gap: 10px; }
+.posta-titolo { font-weight: 600; font-size: 15px; flex: 1; text-transform: capitalize; }
+.posta-stato {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 99px;
+}
+.posta-stato.is-attesa { background: #fdf0d5; color: #8a5a00; }
+.posta-stato.is-ok { background: #e3f4ea; color: #14683f; }
+.posta-stato.is-no { background: #fbe9e7; color: #a12016; }
+.posta-dettaglio { font-size: 14px; color: var(--muted); }
+.posta-data { font-size: 12px; color: var(--muted); }
+.posta-risposta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 6px;
+  padding: 9px 11px;
+  background: var(--blue-tint);
+  border-radius: var(--r-sm);
+  font-size: 14px;
+}
+.posta-risposta strong { font-size: 12px; color: var(--blue-dark); font-weight: 600; }
+
+@media (prefers-color-scheme: dark) {
+  .posta-stato.is-attesa { background: #3b2f12; color: #f0c674; }
+  .posta-stato.is-ok { background: #123326; color: #7fd6a6; }
+  .posta-stato.is-no { background: #3a1f1c; color: #f2a79e; }
+  .posta-risposta strong { color: var(--blue-sky); }
+}

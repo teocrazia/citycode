@@ -5,6 +5,7 @@ import { LoginPanel } from "@/shared/auth/LoginPanel";
 import { SkeletonLista } from "@/shared/ui/Skeleton";
 import { FotoUtente } from "@/shared/img/fotoAttesa";
 import { GalleriaMedia } from "@/shared/media/GalleriaMedia";
+import { scriviAUtente } from "./data";
 import {
   bucketDi, cercaContenuti, cercaUtenti, eseguiAzione, impostaSospensione, TIPI, useSonoAdmin,
   type Azione, type Contenuto, type Filtro, type Tabella, type UtenteAdmin,
@@ -148,7 +149,7 @@ function Contenuti() {
 function SchedaContenuto({ c, onFatto }: { c: Contenuto; onFatto: () => void }) {
   const tipo = TIPI[c.tabella];
   const stato = STATI[c.stato] ?? { label: c.stato, tono: "blu" };
-  const [modo, setModo] = useState<"vedi" | "modifica" | "aggiorna">("vedi");
+  const [modo, setModo] = useState<"vedi" | "modifica" | "aggiorna" | "scrivi">("vedi");
   const [lavoro, setLavoro] = useState(false);
   const [esito, setEsito] = useState<string | null>(null);
   const [errore, setErrore] = useState<string | null>(null);
@@ -156,6 +157,7 @@ function SchedaContenuto({ c, onFatto }: { c: Contenuto; onFatto: () => void }) 
   const [titolo, setTitolo] = useState(c.titolo ?? "");
   const [testo, setTesto] = useState(c.testo ?? "");
   const [aggiornamento, setAggiornamento] = useState("");
+  const [messaggio, setMessaggio] = useState("");
 
   const inCoda = c.stato === "in_attesa" || c.stato === "in_carico" || c.stato === "limbo";
   const pubblicato = c.stato === "pubblicata" || c.stato === "pubblicato";
@@ -171,6 +173,22 @@ function SchedaContenuto({ c, onFatto }: { c: Contenuto; onFatto: () => void }) 
       setTimeout(onFatto, 900);
     } catch (e) {
       setErrore(e instanceof Error ? e.message : "Azione non riuscita.");
+    } finally {
+      setLavoro(false);
+    }
+  }
+
+  /** Messaggio libero all'autore: finisce nella sua posta in app, non dentro il contenuto. */
+  async function inviaMessaggio() {
+    if (!c.user_id) return;
+    setLavoro(true);
+    setErrore(null);
+    try {
+      setEsito(await scriviAUtente(c.user_id, messaggio.trim(), { tabella: c.tabella, id: c.id }));
+      setMessaggio("");
+      setModo("vedi");
+    } catch (e) {
+      setErrore(e instanceof Error ? e.message : "Invio non riuscito.");
     } finally {
       setLavoro(false);
     }
@@ -243,6 +261,29 @@ function SchedaContenuto({ c, onFatto }: { c: Contenuto; onFatto: () => void }) 
         )}
       </dl>
 
+      {modo === "scrivi" && (
+        <div className="adm-editor">
+          <textarea
+            value={messaggio}
+            onChange={(e) => setMessaggio(e.target.value)}
+            rows={3}
+            placeholder="Due righe per l'autore: arrivano nella sua posta in app e come notifica"
+            aria-label="Messaggio per l'autore"
+          />
+          <div className="servizio-azioni">
+            <button
+              className="btn-primario"
+              disabled={lavoro || !messaggio.trim() || !c.user_id}
+              onClick={() => void inviaMessaggio()}
+            >
+              ✉️ Invia messaggio
+            </button>
+            <button className="btn-secondario" disabled={lavoro} onClick={() => setModo("vedi")}>Annulla</button>
+          </div>
+          {!c.user_id && <p className="adm-errore">⚠️ Questo contenuto non ha un account collegato: non si può scrivere.</p>}
+        </div>
+      )}
+
       {modo === "aggiorna" && (
         <div className="adm-editor">
           <textarea
@@ -291,6 +332,9 @@ function SchedaContenuto({ c, onFatto }: { c: Contenuto; onFatto: () => void }) 
           {tipo.presa && (inCoda || pubblicato) && c.stato !== "limbo" && (
             <button className="btn-secondario" disabled={lavoro} onClick={() => setModo("aggiorna")}>✍️ Aggiornamento</button>
           )}
+          {c.user_id && (
+            <button className="btn-secondario" disabled={lavoro} onClick={() => setModo("scrivi")}>✉️ Scrivi all'autore</button>
+          )}
           {/* Niente ripubblica di una segnalazione/annuncio rifiutato con foto: la foto è stata cancellata al rifiuto. */}
           {!inCoda && !pubblicato && !(c.foto_path && c.stato === "rifiutata") && (
             <button className="btn-secondario" disabled={lavoro} onClick={() => void fai("ok", {}, "Ripubblico questo contenuto?")}>
@@ -319,6 +363,11 @@ function SchedaContenuto({ c, onFatto }: { c: Contenuto; onFatto: () => void }) 
 
 function Utenti() {
   const [q, setQ] = useState("");
+  // Messaggio libero a un utente, senza passare da un suo contenuto.
+  const [scriveA, setScriveA] = useState<string | null>(null);
+  const [messaggio, setMessaggio] = useState("");
+  const [inviando, setInviando] = useState(false);
+  const [esito, setEsito] = useState<string | null>(null);
   const [soloSospesi, setSoloSospesi] = useState(false);
   const [items, setItems] = useState<UtenteAdmin[] | null>(null);
   const [errore, setErrore] = useState<string | null>(null);
@@ -351,6 +400,20 @@ function Utenti() {
     }
   }
 
+  async function invia(u: UtenteAdmin) {
+    setInviando(true);
+    try {
+      await scriviAUtente(u.user_id, messaggio.trim());
+      setEsito(`✉️ Messaggio inviato a ${u.email ?? "l'utente"}.`);
+      setMessaggio("");
+      setScriveA(null);
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : "Invio non riuscito.");
+    } finally {
+      setInviando(false);
+    }
+  }
+
   async function riattiva(u: UtenteAdmin) {
     if (!window.confirm(`Riattivo ${u.email}?`)) return;
     try {
@@ -376,6 +439,7 @@ function Utenti() {
         <button className={"adm-chip" + (soloSospesi ? " is-active" : "")} onClick={() => setSoloSospesi(true)}>🚫 Sospesi</button>
       </div>
       {errore && <div className="card avviso">⚠️ {errore}</div>}
+      {esito && <p className="adm-esito">{esito}</p>}
       {items === null ? <SkeletonLista n={3} /> : items.length === 0 ? <p className="rif-nota">Nessun utente.</p> : items.map((u) => (
         <article key={u.user_id} className="card adm-card" data-tono={u.bannato_at ? "rosso" : "verde"}>
           <header className="adm-testa">
@@ -389,7 +453,29 @@ function Utenti() {
             <dt>Invii</dt><dd>{u.invii}{u.in_limbo ? ` · ${u.in_limbo} nel limbo` : ""}</dd>
             {u.bannato_at && <><dt>Sospeso</dt><dd>{quando(u.bannato_at)}{u.ban_motivo ? ` · ${u.ban_motivo}` : ""}</dd></>}
           </dl>
+          {scriveA === u.user_id && (
+            <div className="adm-editor">
+              <textarea
+                value={messaggio}
+                onChange={(e) => setMessaggio(e.target.value)}
+                rows={3}
+                placeholder="Il messaggio arriva nella posta in app di questa persona, e come notifica"
+                aria-label={`Messaggio per ${u.email ?? "l'utente"}`}
+              />
+              <div className="servizio-azioni">
+                <button className="btn-primario" disabled={inviando || !messaggio.trim()} onClick={() => void invia(u)}>
+                  ✉️ Invia messaggio
+                </button>
+                <button className="btn-secondario" disabled={inviando} onClick={() => { setScriveA(null); setMessaggio(""); }}>
+                  Annulla
+                </button>
+              </div>
+            </div>
+          )}
           <div className="servizio-azioni adm-azioni">
+            <button className="btn-secondario" onClick={() => { setEsito(null); setScriveA(scriveA === u.user_id ? null : u.user_id); }}>
+              ✉️ Scrivi
+            </button>
             {u.bannato_at ? (
               <button className="btn-primario" onClick={() => void riattiva(u)}>✅ Riattiva</button>
             ) : (

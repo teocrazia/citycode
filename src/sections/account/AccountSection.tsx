@@ -119,7 +119,8 @@ export function AccountSection() {
       <h2 className="rif-sub">Le tue cose</h2>
       <section className="card servizio">
         <div className="servizio-azioni">
-          <Link className="btn-secondario" to="/segnalazioni">📨 Le mie segnalazioni</Link>
+          <Link className="btn-secondario" to="/posta">📬 La mia posta</Link>
+          <Link className="btn-secondario" to="/segnalazioni?vista=mie">📨 Le mie segnalazioni</Link>
           <Link className="btn-secondario" to="/rifiuti">🔔 Promemoria rifiuti</Link>
           <Link className="btn-secondario" to="/traffico">🚦 Avvisi traffico</Link>
           <Link className="btn-secondario" to="/feedback">💬 Segnala o suggerisci</Link>
