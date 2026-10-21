@@ -63,6 +63,23 @@ Per il backend: crea un progetto [Supabase](https://supabase.com), esegui `supab
 + `supabase/storage.sql` (oppure le migration in ordine), deploya le Edge Functions che ti
 servono e schedula i cron di `supabase/cron/`. Guida completa in **[docs/SETUP.md](docs/SETUP.md)**.
 
+### Permessi delle tabelle (Supabase, dal 30 ottobre 2026)
+
+Dal 30 ottobre 2026 Supabase non dà più in automatico i permessi della Data API alle tabelle **nuove**
+dello schema `public`: senza `GRANT` l'app riceve «permission denied». citycode è già a posto:
+`schema.sql` contiene i suoi `GRANT` e la migration `0089_grant_espliciti.sql` li dà a tutte le tabelle
+create dalle migration (ad `anon`/`authenticated` solo select/insert/update/delete dove servono, la
+sicurezza la fa la Row Level Security; al `service_role` tutto).
+
+**Se aggiungi una tabella**, metti i permessi nella stessa migration del `CREATE TABLE`:
+
+```sql
+-- tabella usata solo dal backend (Edge Functions, cron)
+grant all on public.mia_tabella to service_role;
+-- tabella letta dall'app (con la sua policy RLS)
+grant select on public.mia_tabella to anon, authenticated;
+```
+
 ## Adattare alla tua città
 
 La guida è **[docs/ADATTARE.md](docs/ADATTARE.md)**. In sintesi, le sezioni sono divise in tre livelli:
