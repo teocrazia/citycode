@@ -1,3 +1,9 @@
+// ⚠️ DA NON USARE (novembre 2026): salvare dati Google Places nel proprio database e mostrarli
+// su una mappa non Google (qui OpenStreetMap) viola i termini di Google Maps Platform (Service
+// Specific Terms §14.2-14.3, clausole «No Scraping» e «No Use With Non-Google Maps»).
+// La sezione Bar e ristoranti passa a OpenStreetMap + elenco curato a mano: vedi
+// docs/ADATTARE.md, «Bar e ristoranti: perché non Google Places». File tenuto solo come riferimento.
+//
 // ⚠️ TIER 2 (fonte dati locale) — questa function interroga Google Places con query e
 // coordinate della città: sostituisci LAT/LNG e le QUERIES con quelle della tua città.
 // Vedi docs/ADATTARE.md

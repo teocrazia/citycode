@@ -78,7 +78,7 @@ quelli delle sezioni che attivi**:
 | Traffico | `TOMTOM_KEY`, `TRAFFICO_BOT_TOKEN`, `TRAFFICO_SECRET`, `TOMTOM_QUOTA_MESE_INCIDENTI`, `TOMTOM_QUOTA_MESE_FLOW`, `TOMTOM_QUOTA_GIORNO` | chiave su developer.tomtom.com; occhio alle quote **mensili** del free tier |
 | News/Eventi | `GEMINI_API_KEY` (o `GEMINI_API_KEYS`), `EVENTI_COMUNI`, `EVENTBRITE_URL` | Gemini per il dedup automatico dei doppioni |
 | Pubblicazione social (OPZIONALE) | `MAKE_WEBHOOK_URL`, `IFTTT_KEY` | **l'app funziona al 100% senza**: servono solo se vuoi che il bot pubblichi anche su una pagina Facebook (avvisi traffico, promemoria eventi, rassegne). Senza, i pulsanti "Posta su Facebook" non fanno nulla (il codice controlla il secret prima di chiamare il webhook). Le tre function che esistono SOLO per questo (`eventi-domani-fb`, `eventi-rassegna`, `news-rassegna`) puoi proprio non deployarle |
-| Ristoranti | `GOOGLE_PLACES_KEY` | Places API (New) |
+| Bar e ristoranti | nessuna | OpenStreetMap + elenco curato a mano (vedi `docs/ADATTARE.md`). **Non** usare `GOOGLE_PLACES_KEY` con le function `ristoranti-*` del template: violano i termini di Google Maps Platform |
 | Farmacie | `FARMACIE_COMUNI`, `FARMACIE_GIORNI` | dipende dalla fonte della tua provincia |
 | Mobilità | `OPENCHARGEMAP_KEY`, `EVWAY_API_KEY`, `EVWAY_APIKEY_HEADER`, `CARBURANTI_RAGGIO_KM` | tutte opzionali |
 | Storia | `STORIA_BOT_TOKEN`, `STORIA_SECRET` | solo con un partner editoriale |

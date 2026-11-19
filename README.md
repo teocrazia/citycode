@@ -39,7 +39,7 @@ icone unico; il tema chiaro e quello scuro seguono il telefono.
 | Servizi quotidiani | 🗑️ Rifiuti (calendario per zona + "dove lo butto?" + promemoria push) · 💊 Farmacie di turno · ☎️ Numeri utili · 🌦️ Meteo |
 | Partecipazione | 📍 Segnalazioni con moderazione via bot Telegram e bacheca pubblica, fino a 3 foto e un video (compresso sul telefono, privato fino all'approvazione) · 🐾 Animali (adozioni/smarriti) · 💬 Feedback · 🗞️ Comunicati stampa di enti e associazioni · 📋 Regolamento da accettare prima di inviare, con sospensione degli account dal bot |
 | Mobilità | 🚦 Traffico in tempo reale (TomTom) con notifiche per fascia oraria · 🚧 Traffico in città (incidenti, chiusure e lavori sulla mappa del comune, senza chiamate in più) · 🚆 Treni · 🚌 Autobus · 🔌 Colonnine EV · ⛽ Prezzi carburanti |
-| Vivere la città | 🎉 Eventi (proposte cittadine + aggregazione automatica) · 📰 News (aggregatore multi-fonte con dedup) · 🍽️ Ristoranti · 🎬 Cinema · 🏀 Sport · 🤝 Comunità |
+| Vivere la città | 🎉 Eventi (proposte cittadine + aggregazione automatica) · 📰 News (aggregatore multi-fonte con dedup) · 🍽️ Bar e ristoranti (OpenStreetMap + elenco curato a mano) · 🎬 Cinema · 🏀 Sport · 🤝 Comunità |
 | Cultura | 🏛️ Guida turistica con POI e audioguida · 📜 Storia · 📚 Rassegne |
 | Infrastruttura | 📬 «La mia posta»: ogni cittadino ritrova i suoi invii, lo stato e le risposte, e riceve i messaggi della redazione · 🛠️ Pannello amministratore nell'app (coda, ricerca, moderazione, scrivere a un cittadino) · 👤 Account (Google) con cancellazione completa, notifiche push, 8 lingue (IT/EN + AR/ZH/ES/RO/SQ/UK, RTL incluso), dark mode, offline, ricerca globale |
 
@@ -85,7 +85,7 @@ grant select on public.mia_tabella to anon, authenticated;
 La guida è **[docs/ADATTARE.md](docs/ADATTARE.md)**. In sintesi, le sezioni sono divise in tre livelli:
 
 - **Tier 1 — funzionano subito**: meccanismi generici (segnalazioni, animali, sport, comunità) o
-  API mondiali/nazionali (TomTom, Open-Meteo, Open Charge Map, MIMIT, Google Places). Servono solo
+  API mondiali/nazionali (TomTom, Open-Meteo, Open Charge Map, MIMIT, OpenStreetMap). Servono solo
   le tue chiavi e le tue coordinate.
 - **Tier 2 — stessa UI, fonte da sostituire**: rifiuti (il calendario del tuo gestore), farmacie
   (il sistema della tua provincia), autobus, news/eventi (i feed RSS locali), guida turistica (il

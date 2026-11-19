@@ -1,3 +1,9 @@
+// ⚠️ DA NON USARE (novembre 2026): salvare dati Google Places nel proprio database e mostrarli
+// su una mappa non Google (qui OpenStreetMap) viola i termini di Google Maps Platform (Service
+// Specific Terms §14.2-14.3, clausole «No Scraping» e «No Use With Non-Google Maps»).
+// La sezione Bar e ristoranti passa a OpenStreetMap + elenco curato a mano: vedi
+// docs/ADATTARE.md, «Bar e ristoranti: perché non Google Places». File tenuto solo come riferimento.
+//
 // Esempiopoli.city — Ristoranti e Bar: DETTAGLIO on-tap (Edge Function, Deno).
 // Il browser chiama questa EF con ?place_id=... quando l'utente apre un locale.
 // Ritorna telefono/sito/orari (Places API New, Place Details). Anti-costo a 3 livelli:
