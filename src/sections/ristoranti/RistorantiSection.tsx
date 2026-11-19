@@ -2,28 +2,35 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import { aggiungiSfondo } from "@/shared/mappa/sfondo";
 import "leaflet/dist/leaflet.css";
+import { useSonoAdmin } from "@/sections/admin/data";
 import {
-  getRistoranti, getDettaglio, apertoOra, CAT_RIST, prezzoLabel,
-  type Ristorante, type DettaglioRist, type CategoriaRist,
+  getLocali, CAT_RIST, indirizzo, linkGoogleMaps, linkPortamiLi, posizioneIndicativa,
+  orariLeggibili, spostaLocale, nascondiLocale, type Locale, type CategoriaRist,
 } from "./data";
 
-const CENTRO: L.LatLngTuple = [45.0, 9.0];
+// PERSONALIZZA: centro della mappa (coordinate della tua città).
+const CENTRO: L.LatLngTuple = [45.0, 9.0]; // DATI D'ESEMPIO
 
 export function RistorantiSection() {
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const [lista, setLista] = useState<Ristorante[]>([]);
+  const admin = useSonoAdmin();
+  const [lista, setLista] = useState<Locale[]>([]);
+  const [caricato, setCaricato] = useState(false);
   const [filtro, setFiltro] = useState<CategoriaRist | "tutti">("tutti");
-  const [sel, setSel] = useState<Ristorante | null>(null);
-  const [dett, setDett] = useState<DettaglioRist | null>(null);
-  const [dettStato, setDettStato] = useState<"idle" | "loading" | "capped" | "error">("idle");
+  const [cerca, setCerca] = useState("");
+  const [sel, setSel] = useState<Locale | null>(null);
+  const [sposta, setSposta] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
 
-  useEffect(() => { getRistoranti().then(setLista); }, []);
+  useEffect(() => { getLocali().then((l) => { setLista(l); setCaricato(true); }); }, []);
 
-  const visibili = useMemo(
-    () => lista.filter((r) => filtro === "tutti" || r.categoria === filtro),
-    [lista, filtro],
-  );
+  const visibili = useMemo(() => {
+    const q = cerca.trim().toLowerCase();
+    return lista.filter((r) =>
+      (filtro === "tutti" || r.categoria === filtro) &&
+      (!q || r.nome.toLowerCase().includes(q) || indirizzo(r).toLowerCase().includes(q)));
+  }, [lista, filtro, cerca]);
 
   // crea la mappa una volta
   useEffect(() => {
@@ -40,43 +47,64 @@ export function RistorantiSection() {
     if (!map) return;
     const gruppo = L.layerGroup().addTo(map);
     for (const r of visibili) {
-      const cat = (CAT_RIST as Record<string, { icon: string }>)[r.categoria ?? ""];
       const icon = L.divIcon({
         className: "segn-pin is-rist",
-        html: `<span>${cat?.icon ?? "🍽️"}</span>`,
+        html: `<span>${CAT_RIST[r.categoria]?.icon ?? "🍽️"}</span>`,
         iconSize: [32, 32], iconAnchor: [16, 16],
       });
-      L.marker([r.lat, r.lng], { icon, title: r.nome })
-        .addTo(gruppo)
-        .on("click", () => apri(r));
+      L.marker([r.lat, r.lng], { icon, title: r.nome }).addTo(gruppo).on("click", () => apri(r));
     }
     return () => { gruppo.remove(); };
   }, [visibili]);
 
-  function apri(r: Ristorante) {
+  // admin: in modalità «sposta», il prossimo tocco sulla mappa diventa la nuova posizione
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !sposta || !sel) return;
+    const el = map.getContainer();
+    el.style.cursor = "crosshair";
+    const onClick = (e: L.LeafletMouseEvent) => {
+      const { lat, lng } = e.latlng;
+      spostaLocale(sel.id, lat, lng)
+        .then(() => {
+          const agg = { ...sel, lat, lng, precisione: "manuale" };
+          setLista((ls) => ls.map((x) => (x.id === sel.id ? agg : x)));
+          setSel(agg);
+          setMsg("Posizione salvata.");
+        })
+        .catch((err: Error) => setMsg(err.message))
+        .finally(() => setSposta(false));
+    };
+    map.on("click", onClick);
+    return () => { map.off("click", onClick); el.style.cursor = ""; };
+  }, [sposta, sel]);
+
+  function apri(r: Locale) {
     setSel(r);
-    setDett(null);
-    setDettStato("loading");
+    setSposta(false);
+    setMsg(null);
     mapRef.current?.panTo([r.lat, r.lng], { animate: true });
-    getDettaglio(r.place_id)
-      .then(({ dettaglio, capped }) => {
-        setDett(dettaglio);
-        setDettStato(capped && !dettaglio ? "capped" : "idle");
-      })
-      .catch(() => setDettStato("error"));
+  }
+
+  async function nascondi(r: Locale) {
+    if (!confirm(`Nascondere «${r.nome}» dall'elenco (chiuso)?`)) return;
+    try {
+      await nascondiLocale(r.id);
+      setLista((ls) => ls.filter((x) => x.id !== r.id));
+      setSel(null);
+    } catch (e) { setMsg((e as Error).message); }
   }
 
   const chips: { id: CategoriaRist | "tutti"; label: string; icon: string }[] = [
     { id: "tutti", label: "Tutti", icon: "📍" },
     ...(Object.keys(CAT_RIST) as CategoriaRist[]).map((k) => ({ id: k, label: CAT_RIST[k].label, icon: CAT_RIST[k].icon })),
   ];
-
-  const aperto = dett ? apertoOra(dett.orari_periodi) : null;
+  const orari = sel ? orariLeggibili(sel.orari_osm) : null;
 
   return (
     <div className="page guida-page">
       <h1 className="onb-title" style={{ marginTop: 4 }}>Bar e ristoranti</h1>
-      <p className="onb-sub">Dove mangiare e bere a Esempiopoli. Tocca un locale per orari, telefono e indicazioni.</p>
+      <p className="onb-sub">Dove mangiare e bere in città. Tocca un locale: per orari, foto e recensioni si apre Google Maps.</p>
 
       <div className="map-chips">
         {chips.map((c) => (
@@ -96,79 +124,64 @@ export function RistorantiSection() {
       {sel && (
         <section className="card guida-detail">
           <div className="guida-detail-head">
-            <span className="guida-cat-badge" style={{ background: (CAT_RIST as Record<string, { colore: string }>)[sel.categoria ?? ""]?.colore ?? "#be185d" }}>
-              {(CAT_RIST as Record<string, { icon: string; label: string }>)[sel.categoria ?? ""]?.icon ?? "🍽️"}{" "}
-              {(CAT_RIST as Record<string, { label: string }>)[sel.categoria ?? ""]?.label.replace(/[ie]$/, "e") ?? "Locale"}
+            <span className="guida-cat-badge" style={{ background: CAT_RIST[sel.categoria]?.colore ?? "#be185d" }}>
+              {CAT_RIST[sel.categoria]?.icon ?? "🍽️"} {CAT_RIST[sel.categoria]?.singolare ?? "Locale"}
             </span>
             <button className="guida-x" onClick={() => setSel(null)} aria-label="Chiudi">✕</button>
           </div>
           <h2 className="guida-nome">{sel.nome}</h2>
-
-          <p className="rist-meta">
-            {sel.valutazione != null && (
-              <span className="rist-rating">⭐ {sel.valutazione.toFixed(1)}{sel.recensioni ? ` (${sel.recensioni})` : ""}</span>
-            )}
-            {sel.prezzo != null && <span className="rist-prezzo">{prezzoLabel(sel.prezzo)}</span>}
-            {aperto != null && (
-              <span className={"rist-aperto" + (aperto ? " is-open" : " is-closed")}>
-                {aperto ? "🟢 Aperto ora" : "🔴 Chiuso ora"}
-              </span>
-            )}
-          </p>
-          {sel.indirizzo && <p className="guida-breve">{sel.indirizzo}</p>}
-
-          {dettStato === "loading" && <p className="guida-storia muted">Carico orari e contatti…</p>}
-          {dettStato === "error" && <p className="guida-storia muted">Dettaglio non disponibile al momento.</p>}
-          {dettStato === "capped" && (
-            <p className="guida-storia muted">Dettagli non disponibili ora. Apri su Google Maps qui sotto.</p>
+          {indirizzo(sel) && <p className="guida-breve">{indirizzo(sel)}</p>}
+          {posizioneIndicativa(sel) && (
+            <p className="guida-storia muted">📍 Sulla mappa la posizione è indicativa (lungo la via).</p>
           )}
+          {orari && <p className="guida-storia">🕒 {orari}</p>}
 
-          {dett && (
-            <div className="rist-dett">
-              {dett.orari_testo && dett.orari_testo.length > 0 && (
-                <details className="rist-orari">
-                  <summary>🕒 Orari di apertura</summary>
-                  <ul>{dett.orari_testo.map((g, i) => <li key={i}>{g}</li>)}</ul>
-                </details>
-              )}
-              <div className="rist-azioni">
-                {dett.telefono && <a className="rist-az" href={`tel:${dett.telefono.replace(/\s/g, "")}`}>📞 Chiama</a>}
-                {dett.sito && <a className="rist-az" href={dett.sito} target="_blank" rel="noreferrer">🌐 Sito</a>}
-              </div>
+          <div className="rist-azioni">
+            <a className="rist-az" href={linkGoogleMaps(sel)} target="_blank" rel="noreferrer">ℹ️ Orari e recensioni su Google Maps</a>
+            <a className="rist-az" href={linkPortamiLi(sel)} target="_blank" rel="noreferrer">🧭 Portami lì</a>
+            {sel.telefono && <a className="rist-az" href={`tel:${sel.telefono.replace(/\s/g, "")}`}>📞 Chiama</a>}
+            {sel.sito && <a className="rist-az" href={sel.sito} target="_blank" rel="noreferrer">🌐 Sito</a>}
+          </div>
+
+          {admin && (
+            <div className="rist-azioni" style={{ marginTop: 8 }}>
+              <button className="rist-az" onClick={() => { setSposta((s) => !s); setMsg(null); }}>
+                {sposta ? "✋ Annulla" : "📌 Sposta il pallino"}
+              </button>
+              <button className="rist-az" onClick={() => nascondi(sel)}>🚫 Chiuso: nascondi</button>
             </div>
           )}
-
-          <p className="guida-foot">
-            <a
-              href={dett?.maps_url ?? `https://www.google.com/maps/dir/?api=1&destination=${sel.lat},${sel.lng}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              🧭 Come arrivare →
-            </a>
-          </p>
+          {admin && sposta && <p className="guida-storia muted">Tocca sulla mappa il punto esatto del locale.</p>}
+          {msg && <p className="guida-storia muted">{msg}</p>}
         </section>
       )}
 
+      <input
+        className="rist-cerca"
+        type="search"
+        placeholder="Cerca un locale o una via"
+        value={cerca}
+        onChange={(e) => setCerca(e.target.value)}
+        aria-label="Cerca un locale o una via"
+      />
+
       <ul className="rist-lista">
         {visibili.map((r) => (
-          <li key={r.place_id}>
+          <li key={r.id}>
             <button className="rist-row" onClick={() => apri(r)}>
-              <span className="rist-row-ic" aria-hidden>
-                {(CAT_RIST as Record<string, { icon: string }>)[r.categoria ?? ""]?.icon ?? "🍽️"}
-              </span>
+              <span className="rist-row-ic" aria-hidden>{CAT_RIST[r.categoria]?.icon ?? "🍽️"}</span>
               <span className="rist-row-main">
                 <span className="rist-row-nome">{r.nome}</span>
-                {r.indirizzo && <span className="rist-row-ind">{r.indirizzo}</span>}
+                {indirizzo(r) && <span className="rist-row-ind">{indirizzo(r)}</span>}
               </span>
-              {r.valutazione != null && <span className="rist-row-rate">⭐ {r.valutazione.toFixed(1)}</span>}
             </button>
           </li>
         ))}
-        {lista.length === 0 && <li className="rist-vuoto muted">Elenco in arrivo…</li>}
+        {!caricato && <li className="rist-vuoto muted">Elenco in arrivo…</li>}
+        {caricato && visibili.length === 0 && <li className="rist-vuoto muted">Nessun locale trovato.</li>}
       </ul>
       <p className="rif-nota" style={{ marginTop: 12 }}>
-        Fonte: Google Maps / Places.
+        Dati © OpenStreetMap contributors. Manca un locale o è chiuso? Scrivici dal Feedback, o correggilo direttamente su openstreetmap.org.
       </p>
     </div>
   );

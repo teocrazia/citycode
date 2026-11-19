@@ -1,84 +1,86 @@
 import { supabase } from "@/shared/supabase/client";
 
-const SUPA = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+/**
+ * Bar e ristoranti (migration 0090). Dati da OpenStreetMap (function locali-osm, cron settimanale),
+ * più eventuali righe di un vostro elenco (fonte 'elenco').
+ * Niente Google Places: i suoi dati non si possono salvare né mostrare su una mappa non Google.
+ * Per orari, foto e recensioni si rimanda a Google Maps con un link (consentito, non salva nulla).
+ */
+
+// PERSONALIZZA: nome della città, aggiunto alla ricerca su Google Maps per evitare omonimi.
+export const CITTA = "Esempiopoli"; // DATI D'ESEMPIO
 
 export type CategoriaRist = "ristorante" | "pizzeria" | "bar" | "gelateria" | "pub";
 
-export interface Ristorante {
-  place_id: string;
+export interface Locale {
+  id: string;
   nome: string;
-  categoria: CategoriaRist | string | null;
-  indirizzo: string | null;
+  categoria: CategoriaRist;
+  via: string | null;
+  civico: string | null;
   lat: number;
   lng: number;
-  valutazione: number | null;
-  recensioni: number | null;
-  prezzo: number | null; // 0..4
-}
-
-export interface DettaglioRist {
+  precisione: string;
   telefono: string | null;
   sito: string | null;
-  orari_testo: string[] | null;
-  orari_periodi: PeriodoOrario[] | null;
-  maps_url: string | null;
+  orari_osm: string | null;
 }
 
-interface PuntoOrario { day: number; hour: number; minute: number }
-export interface PeriodoOrario { open?: PuntoOrario; close?: PuntoOrario }
-
-/** Legge la lista base (cache server, gratis). */
-export async function getRistoranti(): Promise<Ristorante[]> {
+export async function getLocali(): Promise<Locale[]> {
   if (!supabase) return [];
   const { data, error } = await supabase
-    .from("ristoranti")
-    .select("place_id,nome,categoria,indirizzo,lat,lng,valutazione,recensioni,prezzo")
-    .order("valutazione", { ascending: false, nullsFirst: false });
+    .from("locali")
+    .select("id,nome,categoria,via,civico,lat,lng,precisione,telefono,sito,orari_osm")
+    .order("nome");
   if (error || !data) return [];
-  return data as Ristorante[];
+  return data as Locale[];
 }
 
-/** Dettaglio on-tap via Edge Function (cache + tetto anti-costo lato server). */
-export async function getDettaglio(placeId: string): Promise<{ dettaglio: DettaglioRist | null; capped: boolean }> {
-  const r = await fetch(`${SUPA}/functions/v1/ristoranti-dettaglio?place_id=${encodeURIComponent(placeId)}`);
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok || !d.ok) throw new Error(d.error ?? "Dettaglio non disponibile.");
-  return { dettaglio: d.dettaglio ?? null, capped: Boolean(d.capped) };
+export function indirizzo(l: Pick<Locale, "via" | "civico">): string {
+  return [l.via, l.civico].filter(Boolean).join(" ");
 }
 
-/** "Aperto ora?" calcolato lato client dai periodi Google (niente chiamate extra). */
-export function apertoOra(periodi: PeriodoOrario[] | null | undefined): boolean | null {
-  if (!periodi || periodi.length === 0) return null;
-  // Locale h24 (open senza close): considerato sempre aperto.
-  if (periodi.some((p) => p.open && !p.close)) return true;
-  const now = new Date();
-  const min = now.getHours() * 60 + now.getMinutes();
-  const giorno = now.getDay(); // 0=domenica
-  for (const p of periodi) {
-    if (!p.open || !p.close) continue;
-    const o = p.open, c = p.close;
-    const oMin = o.hour * 60 + o.minute;
-    const cMin = c.hour * 60 + c.minute;
-    if (o.day === c.day) {
-      if (giorno === o.day && min >= oMin && min < cMin) return true;
-    } else {
-      // attraversa la mezzanotte (es. apre sab 19:00, chiude dom 02:00)
-      if (giorno === o.day && min >= oMin) return true;
-      if (giorno === c.day && min < cMin) return true;
-    }
-  }
-  return false;
+/** Link ufficiale «Maps URLs» di Google: apre la scheda del locale (orari, foto, recensioni). */
+export function linkGoogleMaps(l: Locale): string {
+  const q = [l.nome, indirizzo(l), CITTA].filter(Boolean).join(" ");
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
 }
 
-export const CAT_RIST: Record<CategoriaRist, { label: string; icon: string; colore: string }> = {
-  ristorante: { label: "Ristoranti", icon: "🍽️", colore: "#be185d" },
-  pizzeria: { label: "Pizzerie", icon: "🍕", colore: "#c2410c" },
-  bar: { label: "Bar e caffè", icon: "☕", colore: "#92400e" },
-  gelateria: { label: "Gelaterie", icon: "🍦", colore: "#0e7c7b" },
-  pub: { label: "Pub", icon: "🍺", colore: "#a16207" },
+/** Navigatore verso le nostre coordinate. */
+export function linkPortamiLi(l: Locale): string {
+  return `https://www.google.com/maps/dir/?api=1&destination=${l.lat},${l.lng}`;
+}
+
+/** Il pallino è solo a metà della via: lo diciamo, così nessuno ci si fida troppo. */
+export const posizioneIndicativa = (l: Locale) => l.precisione === "centro via";
+
+/** opening_hours di OSM in un italiano leggibile (formato semplice; il resto resta com'è). */
+export function orariLeggibili(s: string | null): string | null {
+  if (!s) return null;
+  const giorni: Record<string, string> = { Mo: "lun", Tu: "mar", We: "mer", Th: "gio", Fr: "ven", Sa: "sab", Su: "dom", PH: "festivi" };
+  return s
+    .replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su|PH)\b/g, (g) => giorni[g])
+    .replace(/\boff\b/g, "chiuso")
+    .replace(/24\/7/, "sempre aperto")
+    .replace(/;\s*/g, " · ");
+}
+
+export async function spostaLocale(id: string, lat: number, lng: number): Promise<void> {
+  if (!supabase) throw new Error("Non collegato.");
+  const { error } = await supabase.rpc("admin_sposta_locale", { p_id: id, p_lat: lat, p_lng: lng });
+  if (error) throw new Error(error.message);
+}
+
+export async function nascondiLocale(id: string): Promise<void> {
+  if (!supabase) throw new Error("Non collegato.");
+  const { error } = await supabase.rpc("admin_nascondi_locale", { p_id: id });
+  if (error) throw new Error(error.message);
+}
+
+export const CAT_RIST: Record<CategoriaRist, { label: string; singolare: string; icon: string; colore: string }> = {
+  ristorante: { label: "Ristoranti", singolare: "Ristorante", icon: "🍽️", colore: "#be185d" },
+  pizzeria: { label: "Pizzerie", singolare: "Pizzeria", icon: "🍕", colore: "#c2410c" },
+  bar: { label: "Bar e caffè", singolare: "Bar", icon: "☕", colore: "#92400e" },
+  gelateria: { label: "Gelaterie", singolare: "Gelateria", icon: "🍦", colore: "#0e7c7b" },
+  pub: { label: "Pub", singolare: "Pub", icon: "🍺", colore: "#a16207" },
 };
-
-export function prezzoLabel(p: number | null): string {
-  if (p == null) return "";
-  return "€".repeat(Math.max(1, p)); // 0/1 → €, 2 → €€, ...
-}

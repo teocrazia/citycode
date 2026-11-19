@@ -22,6 +22,7 @@ bounding box, nome).
 | 🏀 Sport | Elenco società/impianti curato + proposte cittadine moderate | Dati iniziali da scrivere (una tantum), poi il meccanismo di proposta è generico |
 | 🤝 Comunità (scuole, volontariato, culto) | Dati curati statici + stesso meccanismo di proposta | Dati iniziali da scrivere, meccanismo generico |
 | 🚦 Traffico | TomTom Traffic API (flow + incidenti), funziona ovunque nel mondo | Propria chiave TomTom + coordinate delle proprie strade da monitorare (righe nella tabella `traffico_segmenti`, non codice). ⚠️ Il free tier incidenti è **mensile e per prodotto** (2.500 letture/mese): la cadenza adattiva già implementata serve a starci dentro |
+| 🍽️ Bar e ristoranti | OpenStreetMap via Overpass (function `locali-osm`, cron settimanale), mondiale | Solo il bounding box della città in `locali-osm` e il centro mappa nella sezione. Vedi «Bar e ristoranti: perché non Google Places» |
 | 🔌 Mobilità — colonnine EV | Open Charge Map, copertura mondiale | Solo bounding box della propria zona |
 | ⛽ Mobilità — carburanti | MIMIT (prezzi carburante, dataset nazionale italiano) | Funziona per qualunque comune italiano, solo bounding box |
 | 🌦️ Meteo | Open-Meteo, gratuita e mondiale | Solo le proprie coordinate |
@@ -35,7 +36,6 @@ sostituita con l'equivalente locale. È qui che si concentra la maggior parte de
 
 | Sezione | Fonte nell'app originale | Cosa aspettarsi di fare | Sforzo |
 |---|---|---|---|
-| 🍽️ Bar e ristoranti | **OpenStreetMap** (Overpass, `amenity` restaurant/bar/cafe/pub/ice_cream/fast_food) **+ un elenco curato a mano** (Excel/CSV) geolocalizzato e unito ai dati OSM | Bounding box della città, più il proprio elenco dei locali. Vedi «Bar e ristoranti: perché non Google Places» più sotto | Medio (elenco a mano) |
 | 🗑️ Rifiuti | Calendario del gestore locale, trascritto a mano dai PDF ufficiali (nessuna API) | Procurarsi calendario/regolamento del proprio gestore e caricarlo nelle tabelle (zone, vie, giorni, festività). Il "Rifiutologo" (dove lo butto?) incluso è in gran parte riusabile | Alto (manuale, ma una tantum) |
 | 💊 Farmacie di turno | API JSON Federfarma Pavia | Ogni provincia ha un sistema diverso (spesso Federfarma locale, a volte solo PDF/sito): va trovata e integrata la fonte equivalente | Medio-alto |
 | 🚌 Autobus | Orari trascritti a mano dai PDF del gestore (nessun GTFS pubblico per Vigevano) | Se il tuo bacino ha un GTFS pubblico l'integrazione è quasi automatica; altrimenti trascrizione manuale | Basso se c'è GTFS, alto se no |
@@ -70,49 +70,53 @@ protocollo annotato nei commenti delle Edge Functions, che riflette il comportam
 
 ## Bar e ristoranti: perché non Google Places
 
-Fino a novembre 2026 la sezione prendeva i locali da **Google Places API** (`ristoranti-fetch`,
-`ristoranti-dettaglio`, migration `0029`/`0030`). Un cittadino ci ha fatto notare che così si
-violano i termini di Google Maps Platform, e ha ragione:
+Fino a novembre 2026 la sezione prendeva i locali da **Google Places API**. Un cittadino ci ha
+fatto notare che così si violano i termini di Google Maps Platform, e ha ragione:
 
 - si possono conservare **solo i `place_id`**; le coordinate al massimo **30 giorni**, poi vanno
   cancellate. Nomi, indirizzi, voti, recensioni, telefoni e orari **non si possono salvare** nel
-  proprio database (clausola «No Scraping»: «copy and save business names, addresses, or user
-  reviews» è vietato);
+  proprio database (clausola «No Scraping»);
 - i contenuti Places **non si possono mostrare su una mappa che non sia Google**: le mappe di
   questa app usano OpenStreetMap (`src/shared/mappa/sfondo.ts`), quindi la combinazione è vietata
-  in partenza, anche senza salvare niente;
-- non si può nemmeno «riempire i buchi» copiando dati da Google, né nella propria tabella né su
-  OpenStreetMap.
+  in partenza;
+- non si possono nemmeno «riempire i buchi» copiando dati da Google, né nella propria tabella né
+  su OpenStreetMap.
 
-**Non usate le due Edge Function Google del template**: restano nel repo solo come riferimento
-finché la nuova sezione non le sostituisce. Se le avete già attive, fermate il cron e svuotate
-`ristoranti` e `ristoranti_dettagli`.
+Per questo le function `ristoranti-fetch` e `ristoranti-dettaglio` sono state tolte e la
+migration `0090_locali_osm.sql` elimina le loro tabelle.
 
-### Come si fa adesso: OSM + elenco a mano
+### Come funziona adesso: solo OpenStreetMap
 
-1. **OpenStreetMap come base.** Una query Overpass sul bounding box della città
-   (`nwr["amenity"~"^(restaurant|bar|cafe|pub|ice_cream|fast_food)$"]`) dà nome, posizione e,
-   quando ci sono, `opening_hours`, `phone`/`contact:phone`, `website`, `cuisine`. Licenza ODbL:
-   si possono salvare senza limiti di tempo, con l'attribuzione «© OpenStreetMap contributors».
-   Interrogate Overpass con un bounding box, non con `area[name=…]`: la query per area va spesso
-   in timeout sui server pubblici.
-2. **Un elenco curato a mano (Excel o CSV)** con almeno nome e indirizzo (tipo, telefono, sito e
-   orari se li avete). Le fonti buone: compilato da voi girando per la città, dal Comune, dalla
-   Camera di Commercio, dalle associazioni di commercianti, dai gestori stessi. **Mai** un elenco
-   estratto da Google Maps, nemmeno se l'ha fatto qualcun altro con uno strumento di scraping.
-3. **Geolocalizzazione degli indirizzi** con Photon (`photon.komoot.io`, basato su OSM; Nominatim
-   pubblico risponde spesso 403 alle chiamate dai server). Gli indirizzi non trovati o fuori dal
-   bounding box finiscono in una lista da sistemare a mano.
-4. **Unione con OSM**: due locali con nome simile entro ~50 m sono lo stesso locale; si tengono
-   i campi più completi e i casi dubbi si controllano a mano.
-5. **Tabella propria** che la sezione legge e mostra sulla mappa OSM. Si aggiorna ricaricando
-   l'elenco o con un modulo «aggiungi/aggiorna il tuo locale» moderato via Telegram, come le
-   segnalazioni: i gestori hanno interesse a tenere aggiornati orari e contatti.
-6. Il pulsante **«Apri su Google Maps»** può restare: è un semplice link, consentito.
+1. La migration **`0090_locali_osm.sql`** crea la tabella `locali` e due funzioni per l'admin
+   (spostare il pallino di un locale, nascondere un locale chiuso).
+2. La Edge Function **`locali-osm`** interroga Overpass sul bounding box della città
+   (`amenity` = restaurant, fast_food, bar, cafe, pub, biergarten, ice_cream, solo con nome) e
+   aggiorna la tabella. Nel file c'è un solo punto da personalizzare: `BBOX`. Usate un
+   riquadro e non `area["name"=…]`, che sui server pubblici va spesso in timeout; se il riquadro
+   tocca i comuni vicini, stringetelo.
+3. Il cron **`supabase/cron/cron-locali-osm.sql`** la fa girare il lunedì alle 4:30 UTC. La
+   prima volta lanciatela a mano (il comando è nel file del cron).
+4. La sezione (`src/sections/ristoranti/`) mostra mappa, ricerca e scheda con orari, telefono e
+   sito quando sono su OSM. Per orari, foto e recensioni c'è il pulsante **«Orari e recensioni
+   su Google Maps»**: è un link di ricerca (`google.com/maps/search/?api=1&query=…`), consentito
+   perché non salva né mostra contenuti Google. Personalizzate `CENTRO` (mappa) e `CITTA` (ricerca).
 
-Quanto copre OSM da solo: a Vigevano (novembre 2026) 64 locali contro i 236 che restituiva Google,
-e solo 10 con gli orari. Senza l'elenco a mano la sezione resta povera; con una mattinata di
-rilievo in centro e l'elenco del Comune si torna sopra i 120–150 locali.
+La sincronizzazione rispetta l'admin: un pallino spostato a mano non viene riportato indietro, un
+locale nascosto resta nascosto, uno sparito da OSM viene disattivato (non cancellato).
+
+**Licenza.** I dati OSM sono ODbL: si possono salvare senza limiti di tempo, ma l'attribuzione
+«© OpenStreetMap contributors» deve restare visibile (è in fondo alla sezione).
+
+**Quanto aspettarsi.** Dipende da quanto è mappata la vostra città: a Vigevano (novembre 2026)
+OSM aveva 64 locali contro i 236 che restituiva Google, e solo 10 con gli orari. Il modo migliore
+per migliorare la sezione è migliorare OpenStreetMap: chiunque può aggiungere un locale o i suoi
+orari su openstreetmap.org (da quello che si vede sul posto, mai copiando da Google) e alla
+sincronizzazione successiva compare in app.
+
+**Se avete anche un elenco vostro** (Comune, associazioni di commercianti, rilievo sul posto) potete
+inserirlo nella stessa tabella con `fonte = 'elenco'`: la function OSM non tocca quelle righe.
+Vigevano.city ha fatto così, geolocalizzando gli indirizzi con i civici e le vie di OSM; non è
+necessario per far funzionare la sezione.
 
 ## Infrastruttura (non contenuto)
 
